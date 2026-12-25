@@ -26,10 +26,7 @@ impl StateGetSadInfoRequest {
 
     /// Execute the request
     pub async fn execute(self) -> Result<XfrmNewSadInfoMessage, Error> {
-        let StateGetSadInfoRequest {
-            handle,
-            message,
-        } = self;
+        let StateGetSadInfoRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::GetSadInfo(message));
 

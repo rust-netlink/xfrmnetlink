@@ -3,9 +3,8 @@
 use std::net::IpAddr;
 
 use super::{
-    StateAllocSpiRequest, StateDeleteRequest, StateDumpRequest,
-    StateFlushRequest, StateGetSadInfoRequest, StateLookupRequest,
-    StateModifyRequest,
+    StateAllocSpiRequest, StateDeleteRequest, StateDumpRequest, StateFlushRequest,
+    StateGetSadInfoRequest, StateLookupRequest, StateModifyRequest,
 };
 use crate::{Error, Handle};
 
@@ -19,11 +18,7 @@ impl StateHandle {
     }
 
     /// Add xfrm state (equivalent to `ip xfrm state add`)
-    pub fn add(
-        &self,
-        src_addr: IpAddr,
-        dst_addr: IpAddr,
-    ) -> Result<StateModifyRequest, Error> {
+    pub fn add(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateModifyRequest, Error> {
         StateModifyRequest::new(self.0.clone(), false, src_addr, dst_addr)
     }
 
@@ -37,11 +32,7 @@ impl StateHandle {
     }
 
     /// Delete xfrm state (equivalent to `ip xfrm state delete`)
-    pub fn delete(
-        &self,
-        src_addr: IpAddr,
-        dst_addr: IpAddr,
-    ) -> Result<StateDeleteRequest, Error> {
+    pub fn delete(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateDeleteRequest, Error> {
         StateDeleteRequest::new(self.0.clone(), src_addr, dst_addr)
     }
 
@@ -51,11 +42,7 @@ impl StateHandle {
     }
 
     /// Look up one xfrm state (equivalent to `ip xfrm state get`)
-    pub fn lookup(
-        &self,
-        src_addr: IpAddr,
-        dst_addr: IpAddr,
-    ) -> Result<StateLookupRequest, Error> {
+    pub fn lookup(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateLookupRequest, Error> {
         StateLookupRequest::new(self.0.clone(), src_addr, dst_addr)
     }
 
@@ -70,11 +57,7 @@ impl StateHandle {
     }
 
     /// Update xfrm state (equivalent to `ip xfrm state update`)
-    pub fn update(
-        &self,
-        src_addr: IpAddr,
-        dst_addr: IpAddr,
-    ) -> Result<StateModifyRequest, Error> {
+    pub fn update(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateModifyRequest, Error> {
         StateModifyRequest::new(self.0.clone(), true, src_addr, dst_addr)
     }
 }

@@ -6,9 +6,8 @@ use std::net::IpAddr;
 use crate::{security_context, selector, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage,
-    XfrmPolicyDelGetMessage, XfrmPolicyDirection, XfrmPolicyType,
-    XfrmUserPolicyType,
+    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyDelGetMessage,
+    XfrmPolicyDirection, XfrmPolicyType, XfrmUserPolicyType,
 };
 
 /// A request to delete xfrm policies. This is equivalent to the `ip xfrm policy delete` command.
@@ -58,9 +57,9 @@ impl PolicyDeleteRequest {
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
-        self.message.attributes.push(XfrmAttribute::SecurityContext(
-            security_context(secctx)?,
-        ));
+        self.message
+            .attributes
+            .push(XfrmAttribute::SecurityContext(security_context(secctx)?));
         Ok(self)
     }
 
@@ -125,10 +124,7 @@ impl PolicyDeleteRequest {
 
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
-        let PolicyDeleteRequest {
-            handle,
-            message,
-        } = self;
+        let PolicyDeleteRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::DelPolicy(message));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
@@ -143,10 +139,7 @@ impl PolicyDeleteRequest {
 
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
-        let PolicyDeleteRequest {
-            handle,
-            message,
-        } = self;
+        let PolicyDeleteRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::DelPolicy(message));
         req.header.flags = NLM_F_REQUEST;

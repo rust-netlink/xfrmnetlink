@@ -19,11 +19,7 @@ pub struct StateDeleteRequest {
 }
 
 impl StateDeleteRequest {
-    pub(crate) fn new(
-        handle: Handle,
-        src_addr: IpAddr,
-        dst_addr: IpAddr,
-    ) -> Result<Self, Error> {
+    pub(crate) fn new(handle: Handle, src_addr: IpAddr, dst_addr: IpAddr) -> Result<Self, Error> {
         validate_address_pair(src_addr, dst_addr)?;
         let mut message = XfrmStateDelGetMessage::default();
 
@@ -58,10 +54,7 @@ impl StateDeleteRequest {
 
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
-        let StateDeleteRequest {
-            handle,
-            message,
-        } = self;
+        let StateDeleteRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::DelSa(message));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
@@ -76,10 +69,7 @@ impl StateDeleteRequest {
 
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
-        let StateDeleteRequest {
-            handle,
-            message,
-        } = self;
+        let StateDeleteRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::DelSa(message));
         req.header.flags = NLM_F_REQUEST;

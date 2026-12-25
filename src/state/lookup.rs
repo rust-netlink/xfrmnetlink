@@ -25,11 +25,7 @@ pub struct StateLookupRequest {
 }
 
 impl StateLookupRequest {
-    pub(crate) fn new(
-        handle: Handle,
-        src_addr: IpAddr,
-        dst_addr: IpAddr,
-    ) -> Result<Self, Error> {
+    pub(crate) fn new(handle: Handle, src_addr: IpAddr, dst_addr: IpAddr) -> Result<Self, Error> {
         validate_address_pair(src_addr, dst_addr)?;
         let mut message = XfrmStateDelGetMessage::default();
 
@@ -63,21 +59,17 @@ impl StateLookupRequest {
     }
 
     /// Execute the lookup request.
-    pub fn execute(
-        self,
-    ) -> impl Stream<Item = Result<XfrmStateModifyMessage, Error>> + Send {
+    pub fn execute(self) -> impl Stream<Item = Result<XfrmStateModifyMessage, Error>> + Send {
         let StateLookupRequest { handle, message } = self;
 
         let req = request(message);
 
         // A successful state lookup returns a NewSa response.
         match handle.request(req) {
-            Ok(response) => Either::Left(response.map(move |msg| {
-                Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))
-            })),
-            Err(e) => Either::Right(
-                future::err::<XfrmStateModifyMessage, Error>(e).into_stream(),
-            ),
+            Ok(response) => {
+                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))))
+            }
+            Err(e) => Either::Right(future::err::<XfrmStateModifyMessage, Error>(e).into_stream()),
         }
     }
 

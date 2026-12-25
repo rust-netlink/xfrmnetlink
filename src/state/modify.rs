@@ -6,10 +6,9 @@ use std::net::IpAddr;
 use crate::{security_context, selector, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute,
-    XfrmEncapTmpl, XfrmEncapType, XfrmIpProtocol, XfrmMark, XfrmMessage,
-    XfrmMode, XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn, XfrmSaExtraFlags,
-    XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol,
+    XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute, XfrmEncapTmpl, XfrmEncapType,
+    XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode, XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn,
+    XfrmSaExtraFlags, XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol,
     XfrmUserOffloadDev, XfrmUserSaInfo,
 };
 
@@ -30,8 +29,7 @@ impl StateModifyRequest {
         src_addr: IpAddr,
         dst_addr: IpAddr,
     ) -> Result<Self, Error> {
-        let user_sa_info =
-            XfrmUserSaInfo::new(src_addr, dst_addr).map_err(Error::Encode)?;
+        let user_sa_info = XfrmUserSaInfo::new(src_addr, dst_addr).map_err(Error::Encode)?;
         let message = XfrmStateModifyMessage::new(user_sa_info);
 
         Ok(StateModifyRequest {
@@ -51,8 +49,7 @@ impl StateModifyRequest {
     }
 
     pub fn authentication(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
-        let alg_auth =
-            XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
+        let alg_auth = XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -66,8 +63,7 @@ impl StateModifyRequest {
         key: &[u8],
         trunc_len: u32,
     ) -> Result<Self, Error> {
-        let alg_auth = XfrmAlgAuth::new(alg_name, key, trunc_len)
-            .map_err(Error::Encode)?;
+        let alg_auth = XfrmAlgAuth::new(alg_name, key, trunc_len).map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -76,8 +72,7 @@ impl StateModifyRequest {
     }
 
     pub fn compression(mut self, alg_name: &str) -> Result<Self, Error> {
-        let alg_comp =
-            XfrmAlg::new(alg_name, &[]).map_err(Error::Encode)?;
+        let alg_comp = XfrmAlg::new(alg_name, &[]).map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -86,8 +81,7 @@ impl StateModifyRequest {
     }
 
     pub fn encryption(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
-        let alg_enc =
-            XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
+        let alg_enc = XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -102,8 +96,7 @@ impl StateModifyRequest {
         key: &[u8],
         icv_len: u32,
     ) -> Result<Self, Error> {
-        let alg_enc = XfrmAlgAead::new(alg_name, key, icv_len)
-            .map_err(Error::Encode)?;
+        let alg_enc = XfrmAlgAead::new(alg_name, key, icv_len).map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -127,7 +120,7 @@ impl StateModifyRequest {
         self
     }
     pub fn flags(mut self, flags: XfrmStateFlags) -> Self {
-        self.message.user_sa_info.flags = flags;
+        set_state_flags(&mut self.message, flags);
         self
     }
     pub fn extra_flags(mut self, flags: XfrmSaExtraFlags) -> Self {
@@ -137,9 +130,9 @@ impl StateModifyRequest {
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
-        self.message.attributes.push(XfrmAttribute::SecurityContext(
-            security_context(secctx)?,
-        ));
+        self.message
+            .attributes
+            .push(XfrmAttribute::SecurityContext(security_context(secctx)?));
         Ok(self)
     }
     pub fn ifid(mut self, ifid: u32) -> Self {
@@ -177,33 +170,14 @@ impl StateModifyRequest {
         offload_seq: u32,
         offload_seq_hi: u32,
     ) -> Result<Self, Error> {
-        if (size > u32::BITS)
-            || self
-                .message
-                .user_sa_info
-                .flags
-                .contains(XfrmStateFlags::Esn)
-        {
-            let replay_esn = XfrmReplayEsn::new(size)
-                .map_err(Error::Encode)?
-                .with_outbound_sequence(
-                    (u64::from(offload_seq_hi) << 32) | u64::from(offload_seq),
-                )
-                .with_inbound_sequence(
-                    (u64::from(seq_hi) << 32) | u64::from(seq),
-                );
-            self.message
-                .attributes
-                .push(XfrmAttribute::ReplayEsnValue(replay_esn));
-        } else {
-            if seq != 0 || offload_seq != 0 {
-                let replay = XfrmReplay::new(offload_seq, seq, 0);
-                self.message
-                    .attributes
-                    .push(XfrmAttribute::ReplayValue(replay));
-            }
-            self.message.user_sa_info.replay_window = size as u8;
-        }
+        set_replay_window(
+            &mut self.message,
+            size,
+            seq,
+            seq_hi,
+            offload_seq,
+            offload_seq_hi,
+        )?;
         Ok(self)
     }
 
@@ -370,5 +344,141 @@ impl StateModifyRequest {
     /// Return a mutable reference to the request message.
     pub fn message_mut(&mut self) -> &mut XfrmStateModifyMessage {
         &mut self.message
+    }
+}
+
+fn set_state_flags(message: &mut XfrmStateModifyMessage, flags: XfrmStateFlags) {
+    message.user_sa_info.flags = flags;
+    if flags.contains(XfrmStateFlags::Esn) {
+        convert_replay_to_esn(message);
+    }
+}
+
+fn convert_replay_to_esn(message: &mut XfrmStateModifyMessage) {
+    if message
+        .attributes
+        .iter()
+        .any(|attr| matches!(attr, XfrmAttribute::ReplayEsnValue(_)))
+    {
+        return;
+    }
+
+    let mut replay = None;
+    message.attributes.retain(|attr| {
+        if let XfrmAttribute::ReplayValue(value) = attr {
+            replay = Some(*value);
+            false
+        } else {
+            true
+        }
+    });
+
+    let window = u32::from(message.user_sa_info.replay_window);
+    if window == 0 && replay.is_none() {
+        return;
+    }
+    let mut replay_esn = match XfrmReplayEsn::new(window) {
+        Ok(replay_esn) => replay_esn,
+        Err(_) => return,
+    };
+    if let Some(replay) = replay {
+        replay_esn = replay_esn
+            .with_outbound_sequence(u64::from(replay.oseq))
+            .with_inbound_sequence(u64::from(replay.seq));
+    }
+    message.user_sa_info.replay_window = 0;
+    message
+        .attributes
+        .push(XfrmAttribute::ReplayEsnValue(replay_esn));
+}
+
+fn set_replay_window(
+    message: &mut XfrmStateModifyMessage,
+    size: u32,
+    seq: u32,
+    seq_hi: u32,
+    offload_seq: u32,
+    offload_seq_hi: u32,
+) -> Result<(), Error> {
+    message.attributes.retain(|attr| {
+        !matches!(
+            attr,
+            XfrmAttribute::ReplayValue(_) | XfrmAttribute::ReplayEsnValue(_)
+        )
+    });
+
+    if size > u32::BITS || message.user_sa_info.flags.contains(XfrmStateFlags::Esn) {
+        let replay_esn = XfrmReplayEsn::new(size)
+            .map_err(Error::Encode)?
+            .with_outbound_sequence((u64::from(offload_seq_hi) << 32) | u64::from(offload_seq))
+            .with_inbound_sequence((u64::from(seq_hi) << 32) | u64::from(seq));
+        message.user_sa_info.replay_window = 0;
+        message
+            .attributes
+            .push(XfrmAttribute::ReplayEsnValue(replay_esn));
+    } else {
+        if seq != 0 || offload_seq != 0 {
+            let replay = XfrmReplay::new(offload_seq, seq, 0);
+            message.attributes.push(XfrmAttribute::ReplayValue(replay));
+        }
+        message.user_sa_info.replay_window = size as u8;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use netlink_packet_xfrm::{
+        XfrmAttribute, XfrmReplayEsn, XfrmStateFlags, XfrmStateModifyMessage,
+    };
+
+    use super::{set_replay_window, set_state_flags};
+
+    fn esn_attr(message: &XfrmStateModifyMessage) -> Option<&XfrmReplayEsn> {
+        message.attributes.iter().find_map(|attr| match attr {
+            XfrmAttribute::ReplayEsnValue(esn) => Some(esn),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn replay_window_before_esn_flag_is_converted() {
+        let mut message = XfrmStateModifyMessage::default();
+        set_replay_window(&mut message, 32, 5, 0, 7, 0).unwrap();
+        assert_eq!(message.user_sa_info.replay_window, 32);
+        assert!(message
+            .attributes
+            .iter()
+            .any(|attr| matches!(attr, XfrmAttribute::ReplayValue(_))));
+
+        set_state_flags(&mut message, XfrmStateFlags::Esn);
+        assert_eq!(message.user_sa_info.replay_window, 0);
+        assert!(!message
+            .attributes
+            .iter()
+            .any(|attr| matches!(attr, XfrmAttribute::ReplayValue(_))));
+        let esn = esn_attr(&message).unwrap();
+        assert_eq!(esn.replay_window, 32);
+        assert_eq!((esn.seq, esn.oseq), (5, 7));
+    }
+
+    #[test]
+    fn esn_flag_before_replay_window_uses_esn() {
+        let mut message = XfrmStateModifyMessage::default();
+        set_state_flags(&mut message, XfrmStateFlags::Esn);
+        set_replay_window(&mut message, 64, 1, 2, 3, 4).unwrap();
+        let esn = esn_attr(&message).unwrap();
+        assert_eq!(esn.replay_window, 64);
+        assert_eq!(esn.bmp_len, 2);
+        assert_eq!((esn.seq, esn.seq_hi), (1, 2));
+        assert_eq!((esn.oseq, esn.oseq_hi), (3, 4));
+    }
+
+    #[test]
+    fn large_replay_window_uses_esn_and_rejects_over_limit() {
+        let mut message = XfrmStateModifyMessage::default();
+        set_replay_window(&mut message, 128, 0, 0, 0, 0).unwrap();
+        assert!(esn_attr(&message).is_some());
+        assert!(set_replay_window(&mut message, 4097, 0, 0, 0, 0).is_err());
     }
 }

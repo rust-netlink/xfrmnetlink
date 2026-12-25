@@ -53,10 +53,8 @@ where
     S: AsyncSocket,
 {
     let (conn, handle, messages) =
-        netlink_proto::new_connection_with_socket::<XfrmMessage, S>(
-            NETLINK_XFRM,
-        )
-        .map_err(io::Error::other)?;
+        netlink_proto::new_connection_with_socket::<XfrmMessage, S>(NETLINK_XFRM)
+            .map_err(io::Error::other)?;
     try_enable_ext_ack(&conn);
     Ok((conn, Handle::new(handle), messages))
 }
@@ -75,10 +73,8 @@ where
     S: AsyncSocket,
 {
     let (conn, handle, messages) =
-        netlink_proto::new_connection_with_socket::<XfrmMessage, S>(
-            NETLINK_XFRM,
-        )
-        .map_err(io::Error::other)?;
+        netlink_proto::new_connection_with_socket::<XfrmMessage, S>(NETLINK_XFRM)
+            .map_err(io::Error::other)?;
     try_enable_ext_ack(&conn);
 
     let all_groups = multicast_group_mask(groups)?;
@@ -88,9 +84,7 @@ where
     for group in groups {
         let group_id = u32::from(*group);
         if group_id > 31 {
-            conn.socket_ref()
-                .socket_ref()
-                .add_membership(group_id)?;
+            conn.socket_ref().socket_ref().add_membership(group_id)?;
         }
     }
 
@@ -157,11 +151,8 @@ mod tests {
     #[test]
     fn multicast_groups_use_legacy_mask_and_membership() {
         assert_eq!(
-            multicast_group_mask(&[
-                XfrmMulticastGroup::Acquire,
-                XfrmMulticastGroup::Policy,
-            ])
-            .unwrap(),
+            multicast_group_mask(&[XfrmMulticastGroup::Acquire, XfrmMulticastGroup::Policy,])
+                .unwrap(),
             (1 << 0) | (1 << 3)
         );
         assert_eq!(
@@ -175,21 +166,17 @@ mod tests {
     mod connection_tests {
         use netlink_proto::sys::AsyncSocket;
 
-        use super::super::{
-            from_socket, new_connection, NETLINK_XFRM,
-        };
+        use super::super::{from_socket, new_connection, NETLINK_XFRM};
 
         #[tokio::test]
         async fn connection_constructors_enable_extended_ack() {
             // Extended ACK is best effort. Skip when the running kernel does
             // not support the socket option.
-            if <netlink_proto::sys::TokioSocket as AsyncSocket>::new(
-                NETLINK_XFRM,
-            )
-            .unwrap()
-            .socket_ref()
-            .set_ext_ack(true)
-            .is_err()
+            if <netlink_proto::sys::TokioSocket as AsyncSocket>::new(NETLINK_XFRM)
+                .unwrap()
+                .socket_ref()
+                .set_ext_ack(true)
+                .is_err()
             {
                 return;
             }
@@ -197,10 +184,8 @@ mod tests {
             let (connection, _handle, _) = new_connection().unwrap();
             assert!(connection.get_ext_ack().unwrap());
 
-            let socket = <netlink_proto::sys::TokioSocket as AsyncSocket>::new(
-                NETLINK_XFRM,
-            )
-            .unwrap();
+            let socket =
+                <netlink_proto::sys::TokioSocket as AsyncSocket>::new(NETLINK_XFRM).unwrap();
             let (connection, _handle, _) = from_socket(socket);
             assert!(connection.get_ext_ack().unwrap());
         }

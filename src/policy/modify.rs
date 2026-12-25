@@ -6,9 +6,8 @@ use std::net::IpAddr;
 use crate::{security_context, selector, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyAction,
-    XfrmPolicyDirection, XfrmPolicyFlags, XfrmPolicyModifyMessage,
-    XfrmPolicyType, XfrmUserPolicyType, XfrmUserTemplate,
+    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyAction, XfrmPolicyDirection,
+    XfrmPolicyFlags, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmUserPolicyType, XfrmUserTemplate,
 };
 
 /// A request to add or update xfrm policies. This is equivalent to the `ip xfrm policy add|update` commands.
@@ -60,9 +59,9 @@ impl PolicyModifyRequest {
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
-        self.message.attributes.push(XfrmAttribute::SecurityContext(
-            security_context(secctx)?,
-        ));
+        self.message
+            .attributes
+            .push(XfrmAttribute::SecurityContext(security_context(secctx)?));
         Ok(self)
     }
 
