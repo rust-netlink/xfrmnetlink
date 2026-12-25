@@ -9,6 +9,8 @@ use netlink_packet_xfrm::{
 };
 
 /// A request to get xfrm state statistics. This is equivalent to the `ip xfrm state count` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct StateGetSadInfoRequest {
     handle: Handle,

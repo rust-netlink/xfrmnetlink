@@ -9,6 +9,8 @@ use netlink_packet_xfrm::{
 };
 
 /// A request to flush xfrm policies. This is equivalent to the `ip xfrm policy flush` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct PolicyFlushRequest {
     handle: Handle,

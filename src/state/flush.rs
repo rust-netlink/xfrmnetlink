@@ -7,6 +7,8 @@ use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{XfrmMessage, XfrmStateFilterProtocol, XfrmStateFlushMessage};
 
 /// A request to flush xfrm policies. This is equivalent to the `ip xfrm policy flush` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct StateFlushRequest {
     handle: Handle,

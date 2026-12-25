@@ -12,6 +12,8 @@ use netlink_packet_xfrm::{
 };
 
 /// A request to get xfrm policy statistics. This is equivalent to the `ip xfrm policy count` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct PolicyGetSpdInfoRequest {
     handle: Handle,
@@ -51,6 +53,8 @@ impl PolicyGetSpdInfoRequest {
 }
 
 /// A request to set xfrm policy statistics. This is equivalent to the `ip xfrm policy set` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct PolicySetSpdInfoRequest {
     handle: Handle,

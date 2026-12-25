@@ -14,6 +14,8 @@ use netlink_packet_xfrm::{
 };
 
 /// A request to add or update xfrm state. This is equivalent to the `ip xfrm state add|update` commands.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct StateModifyRequest {
     handle: Handle,

@@ -6,6 +6,8 @@ use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{XfrmMessage, XfrmPolicyDefaultAction, XfrmPolicyDefaultMessage};
 
 /// A request to get the default xfrm action for input, output, forward policies. This is equivalent to the `ip xfrm policy getdefault` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct PolicyGetDefaultRequest {
     handle: Handle,
@@ -45,6 +47,8 @@ impl PolicyGetDefaultRequest {
 }
 
 /// A request to set the default xfrm action for input, output, forward policies. This is equivalent to the `ip xfrm policy setdefault` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct PolicySetDefaultRequest {
     handle: Handle,
