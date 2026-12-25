@@ -20,6 +20,9 @@ jobs:
           rustup override set stable
           rustup update stable
 
+      - name: Test with no default features
+        run: cargo test --no-default-features
+
       - name: Test with default feature
         run: cargo test
 
