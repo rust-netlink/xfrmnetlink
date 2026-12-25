@@ -141,7 +141,10 @@ fn add_upd_state(handle: Handle, ca: &StateAddUpdCliArgs) -> Result<(), Error> {
         let seq_hi = ca.replay_seq_hi.unwrap_or(0);
         let oseq = ca.replay_oseq.unwrap_or(0);
         let oseq_hi = ca.replay_oseq_hi.unwrap_or(0);
-        req = req.replay_window(rw, seq, seq_hi, oseq, oseq_hi)?;
+        req = req
+            .replay_window(rw)?
+            .replay_inbound_seq((u64::from(seq_hi) << 32) | u64::from(seq))
+            .replay_outbound_seq((u64::from(oseq_hi) << 32) | u64::from(oseq));
     }
     if let Some(flags) = ca.flags {
         req = req.flags(flags);
