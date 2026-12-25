@@ -3,7 +3,6 @@
 #![doc = include_str!("../README.md")]
 #![warn(missing_docs)]
 #![allow(clippy::module_inception)]
-#![allow(clippy::result_large_err)]
 
 pub use netlink_packet_core as packet_core;
 pub use netlink_packet_xfrm as packet_xfrm;

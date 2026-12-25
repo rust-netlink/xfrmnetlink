@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-#![allow(clippy::result_large_err)]
-
 //! This example opens a netlink socket, listens for xfrm events, and prints the received messages.
 
 use futures::stream::StreamExt;
