@@ -66,11 +66,27 @@ pub(crate) fn validate_address_pair(
         .map_err(Error::Encode)
 }
 
+pub(crate) fn validate_state_protocol(
+    protocol: netlink_packet_xfrm::XfrmStateProtocol,
+) -> Result<netlink_packet_xfrm::XfrmStateProtocol, Error> {
+    if matches!(protocol, netlink_packet_xfrm::XfrmStateProtocol::Unspec) {
+        return Err(Error::Encode(netlink_packet_core::EncodeError::new(
+            netlink_packet_core::EncodeErrorKind::InvalidValue,
+            "XFRM state identifiers require a concrete protocol",
+        )));
+    }
+    Ok(protocol)
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-    use super::{security_context, selector, validate_address_pair, Error};
+    use netlink_packet_xfrm::XfrmStateProtocol;
+
+    use super::{
+        security_context, selector, validate_address_pair, validate_state_protocol, Error,
+    };
 
     #[test]
     fn security_context_rejects_overlong_values() {
@@ -98,5 +114,15 @@ mod tests {
 
         assert!(validate_address_pair(v4, v6).is_err());
         assert!(validate_address_pair(v4, v4).is_ok());
+    }
+
+    #[test]
+    fn state_identifier_requires_concrete_protocol() {
+        assert!(matches!(
+            validate_state_protocol(XfrmStateProtocol::Unspec),
+            Err(Error::Encode(_))
+        ));
+        assert!(validate_state_protocol(XfrmStateProtocol::Esp).is_ok());
+        assert!(validate_state_protocol(XfrmStateProtocol::Other(255)).is_ok());
     }
 }
