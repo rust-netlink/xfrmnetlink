@@ -3,16 +3,18 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{replace_attribute, security_context, selector, try_nl, Error, Handle};
+use crate::{
+    replace_attribute, security_context, selector, try_nl, validate_selector, Error, Handle,
+};
 use netlink_packet_core::{
     EncodeError, EncodeErrorKind, NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL,
     NLM_F_REPLACE, NLM_F_REQUEST,
 };
 use netlink_packet_xfrm::{
-    XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute, XfrmEncapTmpl, XfrmEncapType,
-    XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode, XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn,
-    XfrmSaDirection, XfrmSaExtraFlags, XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol,
-    XfrmUserOffloadDev, XfrmUserSaInfo,
+    XfrmAddress, XfrmAddressFamily, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute,
+    XfrmEncapTmpl, XfrmEncapType, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode,
+    XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn, XfrmSaDirection, XfrmSaExtraFlags, XfrmSelector,
+    XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol, XfrmUserOffloadDev, XfrmUserSaInfo,
 };
 
 /// A request to add or update xfrm state. This is equivalent to the `ip xfrm state add|update` commands.
@@ -377,6 +379,22 @@ impl StateModifyRequest {
         self.message.user_sa_info.lifetime_cfg.soft_packet_limit = soft;
         self.message.user_sa_info.lifetime_cfg.hard_packet_limit = hard;
         self
+    }
+    /// Set the whole selector, replacing everything set by the other selector
+    /// methods.
+    ///
+    /// Use this to share one [`XfrmSelector`] with the policies, see
+    /// [`PolicyHandle::add_with_selector`](crate::PolicyHandle::add_with_selector).
+    /// If its address family is unspecified, the kernel uses the one of the
+    /// state unless [`XfrmStateFlags::AfUnspec`] is set.
+    ///
+    /// Returns an error if the address family or a prefix length is invalid.
+    pub fn selector(mut self, selector: XfrmSelector) -> Result<Self, Error> {
+        if selector.family != XfrmAddressFamily::Unspec {
+            validate_selector(selector)?;
+        }
+        self.message.user_sa_info.selector = selector;
+        Ok(self)
     }
     /// Set the selector source and destination addresses and prefix
     /// lengths.

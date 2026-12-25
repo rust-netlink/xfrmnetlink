@@ -257,8 +257,8 @@ async fn request_builders_validate_inputs() {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use xfrmnetlink::packet_xfrm::{
-        XfrmAddressFamily, XfrmAttribute, XfrmMode, XfrmPolicyDirection, XfrmSpdInfoAttribute,
-        XfrmStateFilterProtocol, XfrmStateFlags, XfrmStateProtocol,
+        XfrmAddressFamily, XfrmAttribute, XfrmMode, XfrmPolicyDirection, XfrmSelector,
+        XfrmSpdInfoAttribute, XfrmStateFilterProtocol, XfrmStateFlags, XfrmStateProtocol,
     };
     use xfrmnetlink::{new_connection, Error};
 
@@ -274,6 +274,22 @@ async fn request_builders_validate_inputs() {
         handle.policy().lookup(v4, 24, v6, 64),
         Err(Error::Encode(_))
     ));
+    // The kernel does not validate these selectors but reports ENOENT, which
+    // looks like the policy is already gone.
+    let unspec = XfrmSelector::default();
+    assert!(matches!(
+        handle.policy().delete_with_selector(unspec),
+        Err(Error::Encode(_))
+    ));
+    assert!(matches!(
+        handle.policy().lookup_with_selector(unspec),
+        Err(Error::Encode(_))
+    ));
+    let state = handle.state().add(v4, v4).unwrap();
+    assert!(state.clone().selector(unspec).is_ok());
+    let mut too_long = XfrmSelector::new(v4, 24, v4, 24).unwrap();
+    too_long.prefixlen_d = 33;
+    assert!(matches!(state.selector(too_long), Err(Error::Encode(_))));
     assert!(matches!(handle.state().add(v4, v6), Err(Error::Encode(_))));
     assert!(matches!(
         handle.state().lookup(v4, v6, XfrmStateProtocol::Esp, 1),

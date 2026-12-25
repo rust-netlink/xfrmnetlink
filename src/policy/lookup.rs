@@ -5,13 +5,12 @@ use futures::{
     stream::{Stream, StreamExt},
     FutureExt,
 };
-use std::net::IpAddr;
 
-use crate::{replace_attribute, security_context, selector, try_xfrmnl, Error, Handle};
+use crate::{replace_attribute, security_context, try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyDelGetMessage,
-    XfrmPolicyDirection, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmUserPolicyType,
+    XfrmPolicyDirection, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmSelector, XfrmUserPolicyType,
 };
 
 /// A request to look up one xfrm policy. This is equivalent to the
@@ -25,19 +24,12 @@ pub struct PolicyLookupRequest {
 }
 
 impl PolicyLookupRequest {
-    pub(crate) fn new(
-        handle: Handle,
-        src_addr: IpAddr,
-        src_prefix_len: u8,
-        dst_addr: IpAddr,
-        dst_prefix_len: u8,
-    ) -> Result<Self, Error> {
+    pub(crate) fn new(handle: Handle, selector: XfrmSelector) -> Self {
         let mut message = XfrmPolicyDelGetMessage::default();
 
-        message.user_policy_id.selector =
-            selector(src_addr, src_prefix_len, dst_addr, dst_prefix_len)?;
+        message.user_policy_id.selector = selector;
 
-        Ok(PolicyLookupRequest { handle, message })
+        PolicyLookupRequest { handle, message }
     }
 
     pub(crate) fn new_index(handle: Handle, index: u32) -> Self {

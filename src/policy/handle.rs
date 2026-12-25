@@ -7,8 +7,8 @@ use super::{
     PolicyGetSpdInfoRequest, PolicyLookupRequest, PolicyModifyRequest, PolicySetDefaultRequest,
     PolicySetSpdInfoRequest,
 };
-use crate::{Error, Handle};
-use netlink_packet_xfrm::XfrmPolicyDefaultAction;
+use crate::{selector, validate_selector, Error, Handle};
+use netlink_packet_xfrm::{XfrmPolicyDefaultAction, XfrmSelector};
 
 /// A handle for issuing XFRM policy requests.
 #[derive(Debug, Clone)]
@@ -29,14 +29,54 @@ impl PolicyHandle {
         dst_addr: IpAddr,
         dst_prefix_len: u8,
     ) -> Result<PolicyModifyRequest, Error> {
-        PolicyModifyRequest::new(
-            self.0.clone(),
-            false,
+        self.add_with_selector(selector(
             src_addr,
             src_prefix_len,
             dst_addr,
             dst_prefix_len,
-        )
+        )?)
+    }
+
+    /// Add xfrm policy for a selector (equivalent to `ip xfrm policy add`)
+    ///
+    /// In contrast to the arguments of [`Self::add`], an [`XfrmSelector`] also
+    /// holds the protocol, the ports, and their masks. It can be stored to
+    /// refer to the same policy later on:
+    ///
+    /// ```
+    /// use std::net::Ipv4Addr;
+    /// use xfrmnetlink::packet_xfrm::{XfrmPolicyDirection, XfrmSelector};
+    /// use xfrmnetlink::{Error, Handle};
+    ///
+    /// async fn add_and_delete(handle: Handle) -> Result<(), Error> {
+    ///     let local = Ipv4Addr::new(10, 1, 0, 0);
+    ///     let remote = Ipv4Addr::new(10, 2, 0, 0);
+    ///     let selector = XfrmSelector::new(local, 24, remote, 24)
+    ///         .map_err(Error::Encode)?
+    ///         .with_protocol(6u8)
+    ///         .with_destination_port(443);
+    ///
+    ///     handle
+    ///         .policy()
+    ///         .add_with_selector(selector)?
+    ///         .direction(XfrmPolicyDirection::Out)
+    ///         .execute()
+    ///         .await?;
+    ///
+    ///     handle
+    ///         .policy()
+    ///         .delete_with_selector(selector)?
+    ///         .direction(XfrmPolicyDirection::Out)
+    ///         .execute()
+    ///         .await
+    /// }
+    /// ```
+    ///
+    /// Returns an error if the address family is neither IPv4 nor IPv6 or a
+    /// prefix length is invalid.
+    pub fn add_with_selector(&self, selector: XfrmSelector) -> Result<PolicyModifyRequest, Error> {
+        let selector = validate_selector(selector)?;
+        Ok(PolicyModifyRequest::new(self.0.clone(), false, selector))
     }
 
     /// Delete xfrm policy specifying selector parameters (equivalent to `ip xfrm policy delete <selector>`)
@@ -47,13 +87,29 @@ impl PolicyHandle {
         dst_addr: IpAddr,
         dst_prefix_len: u8,
     ) -> Result<PolicyDeleteRequest, Error> {
-        PolicyDeleteRequest::new(
-            self.0.clone(),
+        self.delete_with_selector(selector(
             src_addr,
             src_prefix_len,
             dst_addr,
             dst_prefix_len,
-        )
+        )?)
+    }
+
+    /// Delete the xfrm policy with a selector (equivalent to
+    /// `ip xfrm policy delete <selector>`)
+    ///
+    /// The kernel compares all fields of the selector, even ports whose mask is
+    /// zero. This alone does not identify a policy, so also set the direction,
+    /// type, mark, interface ID, and security context it was added with.
+    ///
+    /// Returns an error if the address family is neither IPv4 nor IPv6 or a
+    /// prefix length is invalid.
+    pub fn delete_with_selector(
+        &self,
+        selector: XfrmSelector,
+    ) -> Result<PolicyDeleteRequest, Error> {
+        let selector = validate_selector(selector)?;
+        Ok(PolicyDeleteRequest::new(self.0.clone(), selector))
     }
 
     /// Delete xfrm policy specifying the index (equivalent to `ip xfrm policy delete index`)
@@ -75,13 +131,29 @@ impl PolicyHandle {
         dst_addr: IpAddr,
         dst_prefix_len: u8,
     ) -> Result<PolicyLookupRequest, Error> {
-        PolicyLookupRequest::new(
-            self.0.clone(),
+        self.lookup_with_selector(selector(
             src_addr,
             src_prefix_len,
             dst_addr,
             dst_prefix_len,
-        )
+        )?)
+    }
+
+    /// Look up the xfrm policy with a selector (equivalent to
+    /// `ip xfrm policy get <selector>`)
+    ///
+    /// The kernel compares all fields of the selector, even ports whose mask is
+    /// zero. This alone does not identify a policy, so also set the direction,
+    /// type, mark, interface ID, and security context it was added with.
+    ///
+    /// Returns an error if the address family is neither IPv4 nor IPv6 or a
+    /// prefix length is invalid.
+    pub fn lookup_with_selector(
+        &self,
+        selector: XfrmSelector,
+    ) -> Result<PolicyLookupRequest, Error> {
+        let selector = validate_selector(selector)?;
+        Ok(PolicyLookupRequest::new(self.0.clone(), selector))
     }
 
     /// Get the default xfrm action for input, output, forward policies (equivalent to `ip xfrm policy getdefault`)
@@ -128,13 +200,24 @@ impl PolicyHandle {
         dst_addr: IpAddr,
         dst_prefix_len: u8,
     ) -> Result<PolicyModifyRequest, Error> {
-        PolicyModifyRequest::new(
-            self.0.clone(),
-            true,
+        self.update_with_selector(selector(
             src_addr,
             src_prefix_len,
             dst_addr,
             dst_prefix_len,
-        )
+        )?)
+    }
+
+    /// Update xfrm policy for a selector (equivalent to
+    /// `ip xfrm policy update`)
+    ///
+    /// Returns an error if the address family is neither IPv4 nor IPv6 or a
+    /// prefix length is invalid.
+    pub fn update_with_selector(
+        &self,
+        selector: XfrmSelector,
+    ) -> Result<PolicyModifyRequest, Error> {
+        let selector = validate_selector(selector)?;
+        Ok(PolicyModifyRequest::new(self.0.clone(), true, selector))
     }
 }
