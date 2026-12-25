@@ -48,7 +48,7 @@ impl PolicyDumpRequest {
 
         match handle.request(req) {
             Ok(response) => Either::Left(response.map(move |msg| {
-                Ok(try_xfrmnl!(msg?, XfrmMessage::NewPolicy))
+                Ok(try_xfrmnl!(msg, XfrmMessage::NewPolicy))
             })),
             Err(e) => Either::Right(
                 future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream(),
