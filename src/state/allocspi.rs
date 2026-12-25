@@ -2,7 +2,7 @@
 
 use futures::{
     future::{self, Either},
-    stream::{StreamExt, TryStream},
+    stream::{Stream, StreamExt},
     FutureExt,
 };
 use std::net::IpAddr;
@@ -10,9 +10,8 @@ use std::net::IpAddr;
 use crate::{try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAllocSpiMessage, XfrmAttribute, XfrmMark, XfrmMessage, XfrmMode,
-    XfrmStateModifyMessage, XfrmStateProtocol, XfrmUserSaInfo,
-    XfrmUserSpiInfo,
+    XfrmAllocSpiMessage, XfrmAttribute, XfrmMark, XfrmMessage, XfrmMode, XfrmStateModifyMessage,
+    XfrmStateProtocol, XfrmUserSaInfo, XfrmUserSpiInfo,
 };
 
 /// A request to allocate a SPI for an xfrm state. This is equivalent to the `ip xfrm state allocspi` command.
@@ -25,13 +24,8 @@ pub struct StateAllocSpiRequest {
 }
 
 impl StateAllocSpiRequest {
-    pub(crate) fn new(
-        handle: Handle,
-        src_addr: IpAddr,
-        dst_addr: IpAddr,
-    ) -> Result<Self, Error> {
-        let info =
-            XfrmUserSaInfo::new(src_addr, dst_addr).map_err(Error::Encode)?;
+    pub(crate) fn new(handle: Handle, src_addr: IpAddr, dst_addr: IpAddr) -> Result<Self, Error> {
+        let info = XfrmUserSaInfo::new(src_addr, dst_addr).map_err(Error::Encode)?;
         let mut spi_info = XfrmUserSpiInfo::default();
         spi_info.info = info;
         spi_info.info.id.spi = 0;
@@ -40,21 +34,14 @@ impl StateAllocSpiRequest {
         Ok(StateAllocSpiRequest { handle, message })
     }
 
-    pub fn protocol(
-        mut self,
-        protocol: impl Into<XfrmStateProtocol>,
-    ) -> Result<Self, Error> {
+    pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Result<Self, Error> {
         self.message
             .spi_info
             .set_protocol(protocol.into())
             .map_err(Error::Encode)?;
         Ok(self)
     }
-    pub fn spi_range(
-        mut self,
-        spi_min: u32,
-        spi_max: u32,
-    ) -> Result<Self, Error> {
+    pub fn spi_range(mut self, spi_min: u32, spi_max: u32) -> Result<Self, Error> {
         self.message
             .spi_info
             .set_spi_range(spi_min, spi_max)
@@ -87,11 +74,8 @@ impl StateAllocSpiRequest {
     }
 
     /// Execute the request
-    pub fn execute(self) -> impl TryStream<Ok = XfrmStateModifyMessage, Error = Error> {
-        let StateAllocSpiRequest {
-            handle,
-            message,
-        } = self;
+    pub fn execute(self) -> impl Stream<Item = Result<XfrmStateModifyMessage, Error>> + Send {
+        let StateAllocSpiRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::AllocSpi(message));
         req.header.flags = NLM_F_REQUEST;
