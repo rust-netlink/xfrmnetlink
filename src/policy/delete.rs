@@ -12,6 +12,8 @@ use netlink_packet_xfrm::{
 };
 
 /// A request to delete xfrm policies. This is equivalent to the `ip xfrm policy delete` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct PolicyDeleteRequest {
     handle: Handle,

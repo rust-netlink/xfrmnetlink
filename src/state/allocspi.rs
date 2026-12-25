@@ -16,6 +16,8 @@ use netlink_packet_xfrm::{
 };
 
 /// A request to allocate a SPI for an xfrm state. This is equivalent to the `ip xfrm state allocspi` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct StateAllocSpiRequest {
     handle: Handle,

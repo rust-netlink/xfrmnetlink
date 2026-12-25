@@ -12,12 +12,13 @@ use netlink_packet_xfrm::{
 };
 
 /// A request to add or update xfrm policies. This is equivalent to the `ip xfrm policy add|update` commands.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct PolicyModifyRequest {
     handle: Handle,
     message: XfrmPolicyModifyMessage,
     update: bool,
-    templates: Vec<XfrmUserTemplate>,
 }
 
 impl PolicyModifyRequest {
@@ -38,7 +39,6 @@ impl PolicyModifyRequest {
             handle,
             message,
             update,
-            templates: Vec::default(),
         })
     }
 
@@ -165,12 +165,18 @@ impl PolicyModifyRequest {
         self
     }
 
-    // This adds to a temporary Vec instead of modifying the message
-    // directly. When execute is called, all of the added templates
-    // are grouped into one array and passed to the kernel as a
-    // single XFRMA_TMPL attribute.
+    /// Append a template, grouping all templates in one XFRMA_TMPL
+    /// attribute as the kernel expects.
     pub fn add_template(mut self, template: XfrmUserTemplate) -> Self {
-        self.templates.push(template);
+        for attr in &mut self.message.attributes {
+            if let XfrmAttribute::Template(templates) = attr {
+                templates.push(template);
+                return self;
+            }
+        }
+        self.message
+            .attributes
+            .push(XfrmAttribute::Template(vec![template]));
         self
     }
 
@@ -178,14 +184,9 @@ impl PolicyModifyRequest {
     pub async fn execute(self) -> Result<(), Error> {
         let PolicyModifyRequest {
             handle,
-            mut message,
+            message,
             update,
-            templates,
         } = self;
-
-        if !templates.is_empty() {
-            message.attributes.push(XfrmAttribute::Template(templates));
-        }
 
         let mut req = if update {
             NetlinkMessage::from(XfrmMessage::UpdatePolicy(message))
@@ -206,14 +207,9 @@ impl PolicyModifyRequest {
     pub fn execute_noack(self) -> Result<(), Error> {
         let PolicyModifyRequest {
             handle,
-            mut message,
+            message,
             update,
-            templates,
         } = self;
-
-        if !templates.is_empty() {
-            message.attributes.push(XfrmAttribute::Template(templates));
-        }
 
         let mut req = if update {
             NetlinkMessage::from(XfrmMessage::UpdatePolicy(message))

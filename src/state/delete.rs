@@ -10,6 +10,8 @@ use netlink_packet_xfrm::{
 };
 
 /// A request to delete xfrm state. This is equivalent to the `ip xfrm state delete` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
 pub struct StateDeleteRequest {
     handle: Handle,
