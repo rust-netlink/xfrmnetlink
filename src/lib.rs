@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-//! This crate provides methods to manipulate IPsec tunnel resources (policies, SAs)
-//! via the netlink protocol.
-//!
-//! # Upstream crate re-exports
-//!
-//! The [`packet_core`], [`packet_xfrm`], [`proto`] and [`sys`] modules re-export
-//! the upstream crates whose types are part of this crate's public API.
-
+#![doc = include_str!("../README.md")]
 #![warn(missing_docs)]
 #![allow(clippy::module_inception)]
 #![allow(clippy::result_large_err)]
