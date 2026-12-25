@@ -11,7 +11,7 @@ use netlink_packet_core::{
 use netlink_packet_xfrm::{
     XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute, XfrmEncapTmpl, XfrmEncapType,
     XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode, XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn,
-    XfrmSaExtraFlags, XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol,
+    XfrmSaDirection, XfrmSaExtraFlags, XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol,
     XfrmUserOffloadDev, XfrmUserSaInfo,
 };
 
@@ -149,6 +149,15 @@ impl StateModifyRequest {
 
     pub fn mode(mut self, mode: impl Into<XfrmMode>) -> Self {
         self.message.user_sa_info.mode = mode.into();
+        self
+    }
+    /// Set the SA direction (`XFRMA_SA_DIR`).
+    pub fn direction(mut self, direction: impl Into<XfrmSaDirection>) -> Self {
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::SaDirection(_)),
+            XfrmAttribute::SaDirection(direction.into()),
+        );
         self
     }
     pub fn reqid(mut self, reqid: u32) -> Self {
@@ -333,14 +342,22 @@ impl StateModifyRequest {
         self.message.user_sa_info.selector.protocol = proto.into();
         self
     }
-    pub fn selector_protocol_src_port(mut self, port: u16) -> Self {
+    pub fn selector_protocol_src_port(self, port: u16) -> Self {
+        self.selector_protocol_src_port_mask(port, u16::MAX)
+    }
+    /// Set the selector source port and source port mask.
+    pub fn selector_protocol_src_port_mask(mut self, port: u16, mask: u16) -> Self {
         self.message.user_sa_info.selector.sport = port;
-        self.message.user_sa_info.selector.sport_mask = u16::MAX;
+        self.message.user_sa_info.selector.sport_mask = mask;
         self
     }
-    pub fn selector_protocol_dst_port(mut self, port: u16) -> Self {
+    pub fn selector_protocol_dst_port(self, port: u16) -> Self {
+        self.selector_protocol_dst_port_mask(port, u16::MAX)
+    }
+    /// Set the selector destination port and destination port mask.
+    pub fn selector_protocol_dst_port_mask(mut self, port: u16, mask: u16) -> Self {
         self.message.user_sa_info.selector.dport = port;
-        self.message.user_sa_info.selector.dport_mask = u16::MAX;
+        self.message.user_sa_info.selector.dport_mask = mask;
         self
     }
     pub fn selector_protocol_type(mut self, proto_type: u8) -> Self {
