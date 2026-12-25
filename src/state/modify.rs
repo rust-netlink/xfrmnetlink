@@ -188,6 +188,10 @@ impl StateModifyRequest {
     }
     /// Set the sequence number of the state.
     ///
+    /// When adding a state to answer an acquire request, use
+    /// [`AcquireNotification::seq`](crate::AcquireNotification::seq) to have
+    /// the kernel drop the pending request.
+    ///
     /// The iproute2 encoding and display of this field are uncertain; the
     /// value may be treated as big-endian or displayed in hexadecimal.
     pub fn seq(mut self, seq: u32) -> Self {
