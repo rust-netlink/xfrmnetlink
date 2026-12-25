@@ -53,13 +53,8 @@ pub(crate) fn selector(
     dst_addr: std::net::IpAddr,
     dst_prefix_len: u8,
 ) -> Result<netlink_packet_xfrm::XfrmSelector, Error> {
-    netlink_packet_xfrm::XfrmSelector::new(
-        src_addr,
-        src_prefix_len,
-        dst_addr,
-        dst_prefix_len,
-    )
-    .map_err(Error::Encode)
+    netlink_packet_xfrm::XfrmSelector::new(src_addr, src_prefix_len, dst_addr, dst_prefix_len)
+        .map_err(Error::Encode)
 }
 
 pub(crate) fn validate_address_pair(
@@ -91,14 +86,8 @@ mod tests {
         let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
         let v6: IpAddr = Ipv6Addr::LOCALHOST.into();
 
-        assert!(matches!(
-            selector(v4, 24, v6, 64),
-            Err(Error::Encode(_))
-        ));
-        assert!(matches!(
-            selector(v4, 33, v4, 24),
-            Err(Error::Encode(_))
-        ));
+        assert!(matches!(selector(v4, 24, v6, 64), Err(Error::Encode(_))));
+        assert!(matches!(selector(v4, 33, v4, 24), Err(Error::Encode(_))));
         assert!(selector(v4, 24, v4, 24).is_ok());
     }
 

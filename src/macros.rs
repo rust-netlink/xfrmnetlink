@@ -13,9 +13,7 @@ macro_rules! try_xfrmnl {
         let (header, payload) = msg.into_parts();
         match payload {
             NetlinkPayload::InnerMessage($message_type(msg)) => msg,
-            NetlinkPayload::Error(err) => {
-                return Err(Error::NetlinkError(err))
-            }
+            NetlinkPayload::Error(err) => return Err(Error::NetlinkError(err)),
             NetlinkPayload::Done(done) => {
                 if let Some(code) = done.code {
                     if code != 0 {
@@ -51,9 +49,7 @@ macro_rules! try_nl {
         let (header, payload) = msg.into_parts();
         match payload {
             NetlinkPayload::Error(err) if err.is_ack() => {}
-            NetlinkPayload::Error(err) => {
-                return Err(Error::NetlinkError(err))
-            }
+            NetlinkPayload::Error(err) => return Err(Error::NetlinkError(err)),
             NetlinkPayload::Done(done) => {
                 if let Some(code) = done.code {
                     if code != 0 {
@@ -74,8 +70,7 @@ macro_rules! try_nl {
 #[cfg(test)]
 mod tests {
     use netlink_packet_core::{
-        DoneMessage, ErrorMessage, NetlinkHeader, NetlinkMessage,
-        NetlinkPayload,
+        DoneMessage, ErrorMessage, NetlinkHeader, NetlinkMessage, NetlinkPayload,
     };
     use netlink_packet_xfrm::{XfrmMessage, XfrmStateModifyMessage};
 
@@ -87,9 +82,7 @@ mod tests {
         Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))
     }
 
-    fn check_ack(
-        msg: Result<NetlinkMessage<XfrmMessage>, Error>,
-    ) -> Result<(), Error> {
+    fn check_ack(msg: Result<NetlinkMessage<XfrmMessage>, Error>) -> Result<(), Error> {
         try_nl!(msg);
         Ok(())
     }
@@ -124,9 +117,7 @@ mod tests {
             Err(Error::NetlinkError(_))
         ));
         assert!(matches!(
-            unwrap_new_sa(Ok(message(NetlinkPayload::Done(
-                DoneMessage::new(-19)
-            )))),
+            unwrap_new_sa(Ok(message(NetlinkPayload::Done(DoneMessage::new(-19))))),
             Err(Error::NetlinkDumpError(-19))
         ));
     }
@@ -144,10 +135,7 @@ mod tests {
         let mut ack = ErrorMessage::default();
         ack.code = 0;
         check_ack(Ok(message(NetlinkPayload::Error(ack)))).unwrap();
-        check_ack(Ok(message(NetlinkPayload::Done(DoneMessage::new(
-            0,
-        )))))
-        .unwrap();
+        check_ack(Ok(message(NetlinkPayload::Done(DoneMessage::new(0))))).unwrap();
         check_ack(Ok(message(NetlinkPayload::Noop))).unwrap();
     }
 
@@ -159,9 +147,7 @@ mod tests {
             Err(Error::NetlinkError(_))
         ));
         assert!(matches!(
-            check_ack(Ok(message(NetlinkPayload::Done(DoneMessage::new(
-                -19
-            ))))),
+            check_ack(Ok(message(NetlinkPayload::Done(DoneMessage::new(-19))))),
             Err(Error::NetlinkDumpError(-19))
         ));
         assert!(matches!(

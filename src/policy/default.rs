@@ -23,10 +23,7 @@ impl PolicyGetDefaultRequest {
 
     /// Execute the request
     pub async fn execute(self) -> Result<XfrmPolicyDefaultMessage, Error> {
-        let PolicyGetDefaultRequest {
-            handle,
-            message,
-        } = self;
+        let PolicyGetDefaultRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::GetPolicyDefault(message));
 
@@ -73,10 +70,7 @@ impl PolicySetDefaultRequest {
 
     /// Execute the request
     pub async fn execute(self) -> Result<(), Error> {
-        let PolicySetDefaultRequest {
-            handle,
-            message,
-        } = self;
+        let PolicySetDefaultRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::SetPolicyDefault(message));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
@@ -91,10 +85,7 @@ impl PolicySetDefaultRequest {
 
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
-        let PolicySetDefaultRequest {
-            handle,
-            message,
-        } = self;
+        let PolicySetDefaultRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::SetPolicyDefault(message));
         req.header.flags = NLM_F_REQUEST;

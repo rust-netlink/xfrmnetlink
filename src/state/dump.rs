@@ -10,8 +10,8 @@ use std::net::IpAddr;
 use crate::{try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_DUMP, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAddressFilter, XfrmAttribute, XfrmGetDumpMessage, XfrmMessage,
-    XfrmStateFilterProtocol, XfrmStateModifyMessage,
+    XfrmAddressFilter, XfrmAttribute, XfrmGetDumpMessage, XfrmMessage, XfrmStateFilterProtocol,
+    XfrmStateModifyMessage,
 };
 
 /// A request to dump xfrm states. This is equivalent to the
@@ -53,30 +53,23 @@ impl StateDumpRequest {
     }
 
     /// Restrict the dump to states of the given transform protocol.
-    pub fn protocol(
-        mut self,
-        protocol: impl Into<XfrmStateFilterProtocol>,
-    ) -> Self {
+    pub fn protocol(mut self, protocol: impl Into<XfrmStateFilterProtocol>) -> Self {
         set_protocol(&mut self.message, protocol.into());
         self
     }
 
     /// Execute the dump request.
-    pub fn execute(
-        self,
-    ) -> impl Stream<Item = Result<XfrmStateModifyMessage, Error>> + Send {
+    pub fn execute(self) -> impl Stream<Item = Result<XfrmStateModifyMessage, Error>> + Send {
         let StateDumpRequest { handle, message } = self;
 
         let req = request(message);
 
         // A successful state dump returns NewSa responses.
         match handle.request(req) {
-            Ok(response) => Either::Left(response.map(move |msg| {
-                Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))
-            })),
-            Err(e) => Either::Right(
-                future::err::<XfrmStateModifyMessage, Error>(e).into_stream(),
-            ),
+            Ok(response) => {
+                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))))
+            }
+            Err(e) => Either::Right(future::err::<XfrmStateModifyMessage, Error>(e).into_stream()),
         }
     }
 
@@ -93,9 +86,8 @@ fn set_address_filter(
     dst_addr: IpAddr,
     dst_prefix_len: u8,
 ) -> Result<(), Error> {
-    let addr_filter =
-        XfrmAddressFilter::new(src_addr, src_prefix_len, dst_addr, dst_prefix_len)
-            .map_err(Error::Encode)?;
+    let addr_filter = XfrmAddressFilter::new(src_addr, src_prefix_len, dst_addr, dst_prefix_len)
+        .map_err(Error::Encode)?;
     message
         .attributes
         .retain(|attr| !matches!(attr, XfrmAttribute::AddressFilter(_)));
@@ -105,16 +97,11 @@ fn set_address_filter(
     Ok(())
 }
 
-fn set_protocol(
-    message: &mut XfrmGetDumpMessage,
-    protocol: XfrmStateFilterProtocol,
-) {
+fn set_protocol(message: &mut XfrmGetDumpMessage, protocol: XfrmStateFilterProtocol) {
     message
         .attributes
         .retain(|attr| !matches!(attr, XfrmAttribute::Protocol(_)));
-    message
-        .attributes
-        .push(XfrmAttribute::Protocol(protocol));
+    message.attributes.push(XfrmAttribute::Protocol(protocol));
 }
 
 fn request(message: XfrmGetDumpMessage) -> NetlinkMessage<XfrmMessage> {
@@ -128,9 +115,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use netlink_packet_core::{NLM_F_DUMP, NLM_F_REQUEST};
-    use netlink_packet_xfrm::{
-        XfrmAttribute, XfrmGetDumpMessage, XfrmStateFilterProtocol,
-    };
+    use netlink_packet_xfrm::{XfrmAttribute, XfrmGetDumpMessage, XfrmStateFilterProtocol};
 
     use super::request;
 

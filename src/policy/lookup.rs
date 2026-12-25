@@ -10,9 +10,8 @@ use std::net::IpAddr;
 use crate::{security_context, selector, try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage,
-    XfrmPolicyDelGetMessage, XfrmPolicyDirection, XfrmPolicyModifyMessage,
-    XfrmPolicyType, XfrmUserPolicyType,
+    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyDelGetMessage,
+    XfrmPolicyDirection, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmUserPolicyType,
 };
 
 /// A request to look up one xfrm policy. This is equivalent to the
@@ -63,9 +62,9 @@ impl PolicyLookupRequest {
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
-        self.message.attributes.push(XfrmAttribute::SecurityContext(
-            security_context(secctx)?,
-        ));
+        self.message
+            .attributes
+            .push(XfrmAttribute::SecurityContext(security_context(secctx)?));
         Ok(self)
     }
 
@@ -129,21 +128,17 @@ impl PolicyLookupRequest {
     }
 
     /// Execute the lookup request.
-    pub fn execute(
-        self,
-    ) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, Error>> + Send {
+    pub fn execute(self) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, Error>> + Send {
         let PolicyLookupRequest { handle, message } = self;
 
         let req = request(message);
 
         // A successful policy lookup returns a NewPolicy response.
         match handle.request(req) {
-            Ok(response) => Either::Left(response.map(move |msg| {
-                Ok(try_xfrmnl!(msg, XfrmMessage::NewPolicy))
-            })),
-            Err(e) => Either::Right(
-                future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream(),
-            ),
+            Ok(response) => {
+                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg, XfrmMessage::NewPolicy))))
+            }
+            Err(e) => Either::Right(future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream()),
         }
     }
 

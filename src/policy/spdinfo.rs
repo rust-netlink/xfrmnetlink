@@ -3,9 +3,7 @@
 use futures::stream::StreamExt;
 
 use crate::{try_nl, try_xfrmnl, Error, Handle};
-use netlink_packet_core::{
-    EncodeError, EncodeErrorKind, NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST,
-};
+use netlink_packet_core::{EncodeError, EncodeErrorKind, NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmGetSpdInfoMessage, XfrmInfoFlags, XfrmMessage, XfrmNewSpdInfoMessage, XfrmSpdHThresh,
     XfrmSpdInfoAttribute,
@@ -29,10 +27,7 @@ impl PolicyGetSpdInfoRequest {
 
     /// Execute the request
     pub async fn execute(self) -> Result<XfrmNewSpdInfoMessage, Error> {
-        let PolicyGetSpdInfoRequest {
-            handle,
-            message,
-        } = self;
+        let PolicyGetSpdInfoRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::GetSpdInfo(message));
 
@@ -75,9 +70,9 @@ impl PolicySetSpdInfoRequest {
                 "IPv4 SPD hash threshold bits must be at most 32",
             )));
         }
-        self.message.attributes.retain(|attr| {
-            !matches!(attr, XfrmSpdInfoAttribute::SpdIpv4HThresh(_))
-        });
+        self.message
+            .attributes
+            .retain(|attr| !matches!(attr, XfrmSpdInfoAttribute::SpdIpv4HThresh(_)));
         self.message
             .attributes
             .push(XfrmSpdInfoAttribute::SpdIpv4HThresh(XfrmSpdHThresh::new(
@@ -93,9 +88,9 @@ impl PolicySetSpdInfoRequest {
                 "IPv6 SPD hash threshold bits must be at most 128",
             )));
         }
-        self.message.attributes.retain(|attr| {
-            !matches!(attr, XfrmSpdInfoAttribute::SpdIpv6HThresh(_))
-        });
+        self.message
+            .attributes
+            .retain(|attr| !matches!(attr, XfrmSpdInfoAttribute::SpdIpv6HThresh(_)));
         self.message
             .attributes
             .push(XfrmSpdInfoAttribute::SpdIpv6HThresh(XfrmSpdHThresh::new(
@@ -106,10 +101,7 @@ impl PolicySetSpdInfoRequest {
 
     /// Execute the request
     pub async fn execute(self) -> Result<(), Error> {
-        let PolicySetSpdInfoRequest {
-            handle,
-            message,
-        } = self;
+        let PolicySetSpdInfoRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::NewSpdInfo(message));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;

@@ -6,9 +6,7 @@ use futures::{
     FutureExt,
 };
 use netlink_packet_core::{NetlinkMessage, NLM_F_DUMP, NLM_F_REQUEST};
-use netlink_packet_xfrm::{
-    XfrmGetDumpMessage, XfrmMessage, XfrmPolicyModifyMessage,
-};
+use netlink_packet_xfrm::{XfrmGetDumpMessage, XfrmMessage, XfrmPolicyModifyMessage};
 
 use crate::{try_xfrmnl, Error, Handle};
 
@@ -39,27 +37,22 @@ impl PolicyDumpRequest {
     }
 
     /// Execute the dump request.
-    pub fn execute(
-        self,
-    ) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, Error>> + Send {
+    pub fn execute(self) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, Error>> + Send {
         let PolicyDumpRequest { handle, message } = self;
 
         let req = request(message);
 
         match handle.request(req) {
-            Ok(response) => Either::Left(response.map(move |msg| {
-                Ok(try_xfrmnl!(msg, XfrmMessage::NewPolicy))
-            })),
-            Err(e) => Either::Right(
-                future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream(),
-            ),
+            Ok(response) => {
+                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg, XfrmMessage::NewPolicy))))
+            }
+            Err(e) => Either::Right(future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream()),
         }
     }
 }
 
 fn request(message: XfrmGetDumpMessage) -> NetlinkMessage<XfrmMessage> {
-    let mut req =
-        NetlinkMessage::from(XfrmMessage::GetDumpPolicy(message));
+    let mut req = NetlinkMessage::from(XfrmMessage::GetDumpPolicy(message));
     req.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
     req
 }

@@ -38,10 +38,7 @@ impl PolicyFlushRequest {
 
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
-        let PolicyFlushRequest {
-            handle,
-            message,
-        } = self;
+        let PolicyFlushRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::FlushPolicy(message));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
@@ -55,10 +52,7 @@ impl PolicyFlushRequest {
 
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
-        let PolicyFlushRequest {
-            handle,
-            message,
-        } = self;
+        let PolicyFlushRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::FlushPolicy(message));
         req.header.flags = NLM_F_REQUEST;

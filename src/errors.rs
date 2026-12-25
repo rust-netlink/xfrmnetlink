@@ -31,25 +31,21 @@ pub enum Error {
 
 #[cfg(test)]
 mod tests {
-    use netlink_packet_core::{
-        EncodeError, ErrorMessage, ExtendedAckAttribute,
-    };
+    use netlink_packet_core::{EncodeError, ErrorMessage, ExtendedAckAttribute};
     use netlink_proto::NetlinkProtoError;
 
     use super::Error;
 
     #[test]
     fn source_exposes_netlink_error() {
-        let error =
-            Error::NetlinkError(ErrorMessage::new(-22, Vec::new(), Vec::new()));
+        let error = Error::NetlinkError(ErrorMessage::new(-22, Vec::new(), Vec::new()));
 
         assert!(std::error::Error::source(&error).is_some());
     }
 
     #[test]
     fn source_exposes_protocol_error() {
-        let error =
-            Error::NetlinkProtoError(NetlinkProtoError::ConnectionClosed);
+        let error = Error::NetlinkProtoError(NetlinkProtoError::ConnectionClosed);
 
         assert!(std::error::Error::source(&error).is_some());
     }
