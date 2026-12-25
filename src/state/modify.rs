@@ -47,7 +47,7 @@ impl StateModifyRequest {
 
     pub fn authentication(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
         let alg_auth =
-            XfrmAlg::new(alg_name, key).map_err(|_| Error::AlgName(alg_name.to_string()))?;
+            XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -62,7 +62,7 @@ impl StateModifyRequest {
         trunc_len: u32,
     ) -> Result<Self, Error> {
         let alg_auth = XfrmAlgAuth::new(alg_name, key, trunc_len)
-            .map_err(|_| Error::AlgName(alg_name.to_string()))?;
+            .map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -72,7 +72,7 @@ impl StateModifyRequest {
 
     pub fn compression(mut self, alg_name: &str) -> Result<Self, Error> {
         let alg_comp =
-            XfrmAlg::new(alg_name, &[]).map_err(|_| Error::AlgName(alg_name.to_string()))?;
+            XfrmAlg::new(alg_name, &[]).map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -82,7 +82,7 @@ impl StateModifyRequest {
 
     pub fn encryption(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
         let alg_enc =
-            XfrmAlg::new(alg_name, key).map_err(|_| Error::AlgName(alg_name.to_string()))?;
+            XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -98,7 +98,7 @@ impl StateModifyRequest {
         icv_len: u32,
     ) -> Result<Self, Error> {
         let alg_enc = XfrmAlgAead::new(alg_name, key, icv_len)
-            .map_err(|_| Error::AlgName(alg_name.to_string()))?;
+            .map_err(Error::Encode)?;
 
         self.message
             .attributes
@@ -322,7 +322,7 @@ impl StateModifyRequest {
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
         let StateModifyRequest {
-            mut handle,
+            handle,
             message,
             update,
         } = self;
@@ -345,7 +345,7 @@ impl StateModifyRequest {
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
         let StateModifyRequest {
-            mut handle,
+            handle,
             message,
             update,
         } = self;

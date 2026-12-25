@@ -22,7 +22,7 @@ impl PolicyGetDefaultRequest {
     /// Execute the request
     pub async fn execute(self) -> Result<XfrmPolicyDefaultMessage, Error> {
         let PolicyGetDefaultRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
@@ -70,7 +70,7 @@ impl PolicySetDefaultRequest {
     /// Execute the request
     pub async fn execute(self) -> Result<(), Error> {
         let PolicySetDefaultRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
@@ -88,7 +88,7 @@ impl PolicySetDefaultRequest {
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
         let PolicySetDefaultRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 

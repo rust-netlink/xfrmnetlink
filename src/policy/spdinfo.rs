@@ -26,7 +26,7 @@ impl PolicyGetSpdInfoRequest {
     /// Execute the request
     pub async fn execute(self) -> Result<XfrmNewSpdInfoMessage, Error> {
         let PolicyGetSpdInfoRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
@@ -87,7 +87,7 @@ impl PolicySetSpdInfoRequest {
     /// Execute the request
     pub async fn execute(self) -> Result<(), Error> {
         let PolicySetSpdInfoRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 

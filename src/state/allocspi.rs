@@ -81,7 +81,7 @@ impl StateAllocSpiRequest {
     /// Execute the request
     pub fn execute(self) -> impl TryStream<Ok = XfrmStateModifyMessage, Error = Error> {
         let StateAllocSpiRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 

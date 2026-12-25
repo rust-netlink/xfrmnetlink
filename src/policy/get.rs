@@ -149,7 +149,7 @@ impl PolicyGetRequest {
     /// Execute the request
     pub fn execute(self) -> impl TryStream<Ok = XfrmPolicyModifyMessage, Error = Error> {
         let PolicyGetRequest {
-            mut handle,
+            handle,
             message,
             dump,
         } = self;

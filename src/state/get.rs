@@ -57,7 +57,7 @@ impl StateGetRequest {
     /// Execute the request
     pub fn execute(self) -> impl TryStream<Ok = XfrmStateModifyMessage, Error = Error> {
         let StateGetRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
@@ -113,7 +113,7 @@ impl StateGetDumpRequest {
     /// Execute the request
     pub fn execute(self) -> impl TryStream<Ok = XfrmStateModifyMessage, Error = Error> {
         let StateGetDumpRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 

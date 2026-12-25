@@ -178,7 +178,7 @@ impl PolicyModifyRequest {
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
         let PolicyModifyRequest {
-            mut handle,
+            handle,
             mut message,
             update,
             templates,
@@ -206,7 +206,7 @@ impl PolicyModifyRequest {
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
         let PolicyModifyRequest {
-            mut handle,
+            handle,
             mut message,
             update,
             templates,
