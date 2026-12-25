@@ -41,6 +41,10 @@ impl StateGetSadInfoRequest {
     }
 
     /// Return a mutable reference to the request message.
+    ///
+    /// This is a raw escape hatch: mutations bypass the validating builder
+    /// methods and may produce duplicate, invalid, or unprocessed attributes.
+    /// Prefer the request builder methods when possible.
     pub fn message_mut(&mut self) -> &mut XfrmGetSadInfoMessage {
         &mut self.message
     }
