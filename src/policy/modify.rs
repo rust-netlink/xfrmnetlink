@@ -3,13 +3,17 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{replace_attribute, security_context, selector, try_nl, Error, Handle};
+use crate::{
+    replace_attribute, security_context, selector, try_nl, validate_address_pair,
+    validate_state_protocol, Error, Handle,
+};
 use netlink_packet_core::{
     NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
 };
 use netlink_packet_xfrm::{
-    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyAction, XfrmPolicyDirection,
-    XfrmPolicyFlags, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmUserPolicyType, XfrmUserTemplate,
+    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode, XfrmPolicyAction,
+    XfrmPolicyDirection, XfrmPolicyFlags, XfrmPolicyModifyMessage, XfrmPolicyType,
+    XfrmStateProtocol, XfrmUserPolicyType, XfrmUserTemplate,
 };
 
 /// A request to add or update xfrm policies. This is equivalent to the `ip xfrm policy add|update` commands.
@@ -208,6 +212,9 @@ impl PolicyModifyRequest {
 
     /// Append a template, grouping all templates in one XFRMA_TMPL
     /// attribute as the kernel expects.
+    ///
+    /// [`Self::add_state_template`] covers the common case without building a
+    /// [`XfrmUserTemplate`].
     pub fn add_template(mut self, template: XfrmUserTemplate) -> Self {
         for attr in &mut self.message.attributes {
             if let XfrmAttribute::Template(templates) = attr {
@@ -219,6 +226,38 @@ impl PolicyModifyRequest {
             .attributes
             .push(XfrmAttribute::Template(vec![template]));
         self
+    }
+
+    /// Append a template that requires a state with the given addresses,
+    /// protocol, mode, and request ID (`reqid`).
+    ///
+    /// In transport mode the kernel looks for a state with the addresses of
+    /// the packet instead, so both addresses can be left unspecified. Use
+    /// [`Self::add_template`] to set an SPI or to make the template optional.
+    ///
+    /// Returns an error if the addresses use different families or the
+    /// protocol is [`XfrmStateProtocol::Unspec`].
+    pub fn add_state_template(
+        self,
+        src_addr: impl Into<IpAddr>,
+        dst_addr: impl Into<IpAddr>,
+        protocol: impl Into<XfrmStateProtocol>,
+        mode: impl Into<XfrmMode>,
+        reqid: u32,
+    ) -> Result<Self, Error> {
+        let src_addr = src_addr.into();
+        let dst_addr = dst_addr.into();
+        validate_address_pair(src_addr, dst_addr)?;
+        let protocol = validate_state_protocol(protocol.into())?;
+
+        Ok(self.add_template(
+            XfrmUserTemplate::default()
+                .with_source(src_addr)
+                .with_destination(dst_addr)
+                .with_protocol(protocol)
+                .with_mode(mode.into())
+                .with_reqid(reqid),
+        ))
     }
 
     /// Execute the request.

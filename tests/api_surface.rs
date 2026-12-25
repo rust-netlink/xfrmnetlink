@@ -257,7 +257,7 @@ async fn request_builders_validate_inputs() {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use xfrmnetlink::packet_xfrm::{
-        XfrmAddressFamily, XfrmAttribute, XfrmPolicyDirection, XfrmSpdInfoAttribute,
+        XfrmAddressFamily, XfrmAttribute, XfrmMode, XfrmPolicyDirection, XfrmSpdInfoAttribute,
         XfrmStateFilterProtocol, XfrmStateFlags, XfrmStateProtocol,
     };
     use xfrmnetlink::{new_connection, Error};
@@ -326,6 +326,15 @@ async fn request_builders_validate_inputs() {
         req.message_mut().user_policy_info.selector.family,
         XfrmAddressFamily::Inet
     );
+    assert!(matches!(
+        req.clone()
+            .add_state_template(v4, v6, XfrmStateProtocol::Esp, XfrmMode::Tunnel, 1),
+        Err(Error::Encode(_))
+    ));
+    assert!(matches!(
+        req.add_state_template(v4, v4, XfrmStateProtocol::Unspec, XfrmMode::Tunnel, 1),
+        Err(Error::Encode(_))
+    ));
     assert!(handle
         .state()
         .add(v4, v4)
