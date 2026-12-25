@@ -97,12 +97,6 @@ async fn builds_shuli_state_and_policy_requests() {
         .iter()
         .any(|attr| matches!(attr, XfrmAttribute::SaDirection(XfrmSaDirection::Out))));
 
-    let template = XfrmUserTemplate::default()
-        .with_source(local)
-        .with_destination(remote)
-        .with_protocol(XfrmStateProtocol::Esp)
-        .with_mode(XfrmMode::Tunnel)
-        .with_reqid(7);
     let mut policy = handle
         .policy()
         .add(inner_local, 24, inner_remote, 24)
@@ -112,7 +106,8 @@ async fn builds_shuli_state_and_policy_requests() {
         .priority(100)
         .ifid(42)
         .mark(0x42, 0xff)
-        .add_template(template)
+        .add_state_template(local, remote, XfrmStateProtocol::Esp, XfrmMode::Tunnel, 7)
+        .unwrap()
         .selector_protocol(6u8)
         .selector_protocol_src_port_mask(1234, 0)
         .selector_protocol_dst_port_mask(443, 0)
@@ -138,11 +133,13 @@ async fn builds_shuli_state_and_policy_requests() {
     assert_eq!(msg.user_policy_info.selector.dport_mask, 0);
 
     let attrs = &msg.attributes;
-    assert!(attrs.iter().any(|attr| matches!(
-        attr,
-        XfrmAttribute::Template(templates)
-            if templates.len() == 1 && templates[0].reqid == 7
-    )));
+    let template = XfrmUserTemplate::default()
+        .with_source(local)
+        .with_destination(remote)
+        .with_protocol(XfrmStateProtocol::Esp)
+        .with_mode(XfrmMode::Tunnel)
+        .with_reqid(7);
+    assert!(attrs.contains(&XfrmAttribute::Template(vec![template])));
     assert!(attrs
         .iter()
         .any(|attr| matches!(attr, XfrmAttribute::IfId(42))));
