@@ -448,7 +448,7 @@ impl StateModifyRequest {
         encap_type: impl Into<XfrmEncapType>,
         src_port: u16,
         dst_port: u16,
-        outside_addr: IpAddr,
+        outside_addr: impl Into<IpAddr>,
     ) -> Self {
         let encap_tmpl = XfrmEncapTmpl::new(encap_type.into(), src_port, dst_port, outside_addr);
 
