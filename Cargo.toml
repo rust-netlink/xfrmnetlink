@@ -14,7 +14,7 @@ description = "Manipulate Linux IPsec tunnels via netlink"
 test_as_root = []
 default = ["tokio_socket"]
 tokio_socket = ["netlink-proto/tokio_socket", "tokio"]
-async_io_socket = ["netlink-proto/async_io_socket", "async-global-executor"]
+async_io_socket = ["netlink-proto/async_io_socket"]
 
 [dependencies]
 futures = "0.3.11"
@@ -25,12 +25,10 @@ netlink-packet-core = "1.0.0"
 netlink-packet-xfrm = "1.0.0-rc1"
 netlink-proto = { default-features = false, version = "1.0.0-rc4" }
 tokio = { version = "1.0.1", features = ["rt"], optional = true }
-async-global-executor = { version = "2.0.2", optional = true }
 
 [dev-dependencies]
 hex = "0.4.3"
 tokio = { version = "1.0.1", features = ["macros", "rt", "rt-multi-thread"] }
-async-std = { version = "1.9.0", features = ["attributes"] }
 ipnet = { version = "2" }
 
 [[example]]
