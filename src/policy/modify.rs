@@ -143,14 +143,22 @@ impl PolicyModifyRequest {
         self.message.user_policy_info.selector.protocol = proto.into();
         self
     }
-    pub fn selector_protocol_src_port(mut self, port: u16) -> Self {
+    pub fn selector_protocol_src_port(self, port: u16) -> Self {
+        self.selector_protocol_src_port_mask(port, u16::MAX)
+    }
+    /// Set the selector source port and source port mask.
+    pub fn selector_protocol_src_port_mask(mut self, port: u16, mask: u16) -> Self {
         self.message.user_policy_info.selector.sport = port;
-        self.message.user_policy_info.selector.sport_mask = u16::MAX;
+        self.message.user_policy_info.selector.sport_mask = mask;
         self
     }
-    pub fn selector_protocol_dst_port(mut self, port: u16) -> Self {
+    pub fn selector_protocol_dst_port(self, port: u16) -> Self {
+        self.selector_protocol_dst_port_mask(port, u16::MAX)
+    }
+    /// Set the selector destination port and destination port mask.
+    pub fn selector_protocol_dst_port_mask(mut self, port: u16, mask: u16) -> Self {
         self.message.user_policy_info.selector.dport = port;
-        self.message.user_policy_info.selector.dport_mask = u16::MAX;
+        self.message.user_policy_info.selector.dport_mask = mask;
         self
     }
     pub fn selector_protocol_type(mut self, proto_type: u8) -> Self {
