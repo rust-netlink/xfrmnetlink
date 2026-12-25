@@ -37,12 +37,7 @@ async fn builds_shuli_state_and_policy_requests() {
         .authentication_trunc("hmac(sha256)", &[0x22; 32], 128)
         .unwrap()
         .ifid(42)
-        .encapsulation(
-            XfrmEncapType::EspInUdp,
-            4500,
-            4500,
-            IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-        )
+        .encapsulation(XfrmEncapType::EspInUdp, 4500, 4500, Ipv4Addr::UNSPECIFIED)
         .mark(0x42, 0xff)
         .selector_addresses(inner_local, 24, inner_remote, 24)
         .unwrap()
