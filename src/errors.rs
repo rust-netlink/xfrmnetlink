@@ -16,17 +16,58 @@ pub enum Error {
     #[error("Received a netlink error message {0}")]
     NetlinkError(#[source] ErrorMessage),
 
+    /// A single-value query completed without returning a response
+    /// message.
     #[error("A netlink request failed")]
     RequestFailed,
 
     #[error("A netlink protocol error occurred: {0}")]
     NetlinkProtoError(#[source] NetlinkProtoError),
 
+    /// A netlink dump completed with a non-zero kernel error code.
+    ///
+    /// Use [`Error::raw_os_error`] to obtain the positive OS error
+    /// number.
     #[error("A netlink dump failed with code {0}")]
     NetlinkDumpError(i32),
 
     #[error("Failed to encode an XFRM message: {0}")]
     Encode(#[source] EncodeError),
+}
+
+impl Error {
+    /// Return the positive OS error number carried by a kernel netlink
+    /// error or a failed dump reply.
+    ///
+    /// Returns `None` for errors that did not carry a kernel error code.
+    pub fn raw_os_error(&self) -> Option<i32> {
+        match self {
+            Error::NetlinkError(err) => {
+                let code = err.code.abs();
+                (code != 0).then_some(code)
+            }
+            Error::NetlinkDumpError(code) => {
+                let code = code.abs();
+                (code != 0).then_some(code)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the kernel reported `EEXIST`, for example because an XFRM
+    /// state or policy already exists.
+    pub fn is_exists(&self) -> bool {
+        matches!(self.raw_os_error(), Some(code) if code == libc::EEXIST)
+    }
+
+    /// Whether the kernel reported `ESRCH` or `ENOENT`, for example
+    /// because an XFRM state or policy does not exist.
+    pub fn is_not_found(&self) -> bool {
+        matches!(
+            self.raw_os_error(),
+            Some(code) if code == libc::ESRCH || code == libc::ENOENT
+        )
+    }
 }
 
 #[cfg(test)]
@@ -76,5 +117,31 @@ mod tests {
             Error::NetlinkDumpError(-19).to_string(),
             "A netlink dump failed with code -19"
         );
+    }
+
+    #[test]
+    fn classifies_kernel_errno() {
+        let exists = Error::NetlinkError(ErrorMessage::new(-libc::EEXIST, Vec::new(), Vec::new()));
+        assert_eq!(exists.raw_os_error(), Some(libc::EEXIST));
+        assert!(exists.is_exists());
+        assert!(!exists.is_not_found());
+
+        let esrch = Error::NetlinkError(ErrorMessage::new(-libc::ESRCH, Vec::new(), Vec::new()));
+        assert_eq!(esrch.raw_os_error(), Some(libc::ESRCH));
+        assert!(esrch.is_not_found());
+        assert!(!esrch.is_exists());
+
+        let enoent = Error::NetlinkError(ErrorMessage::new(-libc::ENOENT, Vec::new(), Vec::new()));
+        assert!(enoent.is_not_found());
+
+        let dump = Error::NetlinkDumpError(-libc::ENODEV);
+        assert_eq!(dump.raw_os_error(), Some(libc::ENODEV));
+        assert!(!dump.is_exists());
+
+        let ack = Error::NetlinkError(ErrorMessage::new(0, Vec::new(), Vec::new()));
+        assert_eq!(ack.raw_os_error(), None);
+        assert_eq!(Error::RequestFailed.raw_os_error(), None);
+        assert!(!Error::RequestFailed.is_exists());
+        assert!(!Error::RequestFailed.is_not_found());
     }
 }
