@@ -3,7 +3,9 @@
 use futures::stream::StreamExt;
 
 use crate::{try_nl, try_xfrmnl, Error, Handle};
-use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
+use netlink_packet_core::{
+    EncodeError, EncodeErrorKind, NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST,
+};
 use netlink_packet_xfrm::{
     XfrmGetSpdInfoMessage, XfrmInfoFlags, XfrmMessage, XfrmNewSpdInfoMessage, XfrmSpdHThresh,
     XfrmSpdInfoAttribute,
@@ -62,26 +64,40 @@ impl PolicySetSpdInfoRequest {
         PolicySetSpdInfoRequest { handle, message }
     }
 
-    pub fn hthresh4(mut self, lbits: u8, rbits: u8) -> Self {
-        if lbits <= 32 && rbits <= 32 {
-            self.message
-                .attributes
-                .push(XfrmSpdInfoAttribute::SpdIpv4HThresh(XfrmSpdHThresh::new(
-                    lbits, rbits,
-                )));
+    pub fn hthresh4(mut self, lbits: u8, rbits: u8) -> Result<Self, Error> {
+        if lbits > 32 || rbits > 32 {
+            return Err(Error::Encode(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                "IPv4 SPD hash threshold bits must be at most 32",
+            )));
         }
-        self
+        self.message.attributes.retain(|attr| {
+            !matches!(attr, XfrmSpdInfoAttribute::SpdIpv4HThresh(_))
+        });
+        self.message
+            .attributes
+            .push(XfrmSpdInfoAttribute::SpdIpv4HThresh(XfrmSpdHThresh::new(
+                lbits, rbits,
+            )));
+        Ok(self)
     }
 
-    pub fn hthresh6(mut self, lbits: u8, rbits: u8) -> Self {
-        if lbits <= 128 && rbits <= 128 {
-            self.message
-                .attributes
-                .push(XfrmSpdInfoAttribute::SpdIpv6HThresh(XfrmSpdHThresh::new(
-                    lbits, rbits,
-                )));
+    pub fn hthresh6(mut self, lbits: u8, rbits: u8) -> Result<Self, Error> {
+        if lbits > 128 || rbits > 128 {
+            return Err(Error::Encode(EncodeError::new(
+                EncodeErrorKind::InvalidValue,
+                "IPv6 SPD hash threshold bits must be at most 128",
+            )));
         }
-        self
+        self.message.attributes.retain(|attr| {
+            !matches!(attr, XfrmSpdInfoAttribute::SpdIpv6HThresh(_))
+        });
+        self.message
+            .attributes
+            .push(XfrmSpdInfoAttribute::SpdIpv6HThresh(XfrmSpdHThresh::new(
+                lbits, rbits,
+            )));
+        Ok(self)
     }
 
     /// Execute the request

@@ -55,7 +55,7 @@ async fn get_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), Erro
                 ca.src_addr.prefix_len(),
                 ca.dst_addr.addr(),
                 ca.dst_addr.prefix_len(),
-            )
+            )?
             .direction(ca.direction)
     };
 
@@ -63,7 +63,7 @@ async fn get_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), Erro
         req = req.ptype(pt);
     }
     if let Some(secctx) = &ca.secctx {
-        req = req.security_context(secctx);
+        req = req.security_context(secctx)?;
     }
     if let Some(ifid) = ca.ifid {
         req = req.ifid(ifid);
@@ -122,7 +122,7 @@ async fn del_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), Erro
                 ca.src_addr.prefix_len(),
                 ca.dst_addr.addr(),
                 ca.dst_addr.prefix_len(),
-            )
+            )?
             .direction(ca.direction)
     };
 
@@ -130,7 +130,7 @@ async fn del_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), Erro
         req = req.ptype(pt);
     }
     if let Some(secctx) = &ca.secctx {
-        req = req.security_context(secctx);
+        req = req.security_context(secctx)?;
     }
     if let Some(ifid) = ca.ifid {
         req = req.ifid(ifid);

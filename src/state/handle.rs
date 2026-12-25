@@ -7,7 +7,7 @@ use super::{
     StateFlushRequest, StateGetSadInfoRequest, StateLookupRequest,
     StateModifyRequest,
 };
-use crate::Handle;
+use crate::{Error, Handle};
 
 #[derive(Debug, Clone)]
 #[non_exhaustive]
@@ -19,17 +19,29 @@ impl StateHandle {
     }
 
     /// Add xfrm state (equivalent to `ip xfrm state add`)
-    pub fn add(&self, src_addr: IpAddr, dst_addr: IpAddr) -> StateModifyRequest {
+    pub fn add(
+        &self,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<StateModifyRequest, Error> {
         StateModifyRequest::new(self.0.clone(), false, src_addr, dst_addr)
     }
 
     /// Ask kernel to reserve a SPI for xfrm state (equivalent to `ip xfrm state allocspi`)
-    pub fn alloc_spi(&self, src_addr: IpAddr, dst_addr: IpAddr) -> StateAllocSpiRequest {
+    pub fn alloc_spi(
+        &self,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<StateAllocSpiRequest, Error> {
         StateAllocSpiRequest::new(self.0.clone(), src_addr, dst_addr)
     }
 
     /// Delete xfrm state (equivalent to `ip xfrm state delete`)
-    pub fn delete(&self, src_addr: IpAddr, dst_addr: IpAddr) -> StateDeleteRequest {
+    pub fn delete(
+        &self,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<StateDeleteRequest, Error> {
         StateDeleteRequest::new(self.0.clone(), src_addr, dst_addr)
     }
 
@@ -39,7 +51,11 @@ impl StateHandle {
     }
 
     /// Look up one xfrm state (equivalent to `ip xfrm state get`)
-    pub fn lookup(&self, src_addr: IpAddr, dst_addr: IpAddr) -> StateLookupRequest {
+    pub fn lookup(
+        &self,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<StateLookupRequest, Error> {
         StateLookupRequest::new(self.0.clone(), src_addr, dst_addr)
     }
 
@@ -54,7 +70,11 @@ impl StateHandle {
     }
 
     /// Update xfrm state (equivalent to `ip xfrm state update`)
-    pub fn update(&self, src_addr: IpAddr, dst_addr: IpAddr) -> StateModifyRequest {
+    pub fn update(
+        &self,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<StateModifyRequest, Error> {
         StateModifyRequest::new(self.0.clone(), true, src_addr, dst_addr)
     }
 }

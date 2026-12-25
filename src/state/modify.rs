@@ -3,13 +3,14 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{security_context, try_nl, Error, Handle};
+use crate::{security_context, selector, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute, XfrmEncapTmpl, XfrmEncapType,
-    XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode, XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn,
-    XfrmSaExtraFlags, XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol,
-    XfrmUserOffloadDev,
+    XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute,
+    XfrmEncapTmpl, XfrmEncapType, XfrmIpProtocol, XfrmMark, XfrmMessage,
+    XfrmMode, XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn, XfrmSaExtraFlags,
+    XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol,
+    XfrmUserOffloadDev, XfrmUserSaInfo,
 };
 
 /// A request to add or update xfrm state. This is equivalent to the `ip xfrm state add|update` commands.
@@ -21,19 +22,21 @@ pub struct StateModifyRequest {
 }
 
 impl StateModifyRequest {
-    pub(crate) fn new(handle: Handle, update: bool, src_addr: IpAddr, dst_addr: IpAddr) -> Self {
-        let mut message = XfrmStateModifyMessage::default();
+    pub(crate) fn new(
+        handle: Handle,
+        update: bool,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<Self, Error> {
+        let user_sa_info =
+            XfrmUserSaInfo::new(src_addr, dst_addr).map_err(Error::Encode)?;
+        let message = XfrmStateModifyMessage::new(user_sa_info);
 
-        message.user_sa_info = message
-            .user_sa_info
-            .with_source(src_addr)
-            .with_destination(dst_addr);
-
-        StateModifyRequest {
+        Ok(StateModifyRequest {
             handle,
             message,
             update,
-        }
+        })
     }
 
     pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Self {
@@ -131,11 +134,11 @@ impl StateModifyRequest {
             .push(XfrmAttribute::SaExtraFlags(flags));
         self
     }
-    pub fn security_context(mut self, secctx: &[u8]) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::SecurityContext(security_context(secctx)));
-        self
+    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
+        self.message.attributes.push(XfrmAttribute::SecurityContext(
+            security_context(secctx)?,
+        ));
+        Ok(self)
     }
     pub fn ifid(mut self, ifid: u32) -> Self {
         self.message.attributes.push(XfrmAttribute::IfId(ifid));
@@ -171,7 +174,7 @@ impl StateModifyRequest {
         seq_hi: u32,
         offload_seq: u32,
         offload_seq_hi: u32,
-    ) -> Self {
+    ) -> Result<Self, Error> {
         if (size > u32::BITS)
             || self
                 .message
@@ -179,14 +182,14 @@ impl StateModifyRequest {
                 .flags
                 .contains(XfrmStateFlags::Esn)
         {
-            let mut replay_esn = XfrmReplayEsn::default();
-            replay_esn.bmp_len = size.div_ceil(u32::BITS);
-            replay_esn.oseq = offload_seq;
-            replay_esn.seq = seq;
-            replay_esn.oseq_hi = offload_seq_hi;
-            replay_esn.seq_hi = seq_hi;
-            replay_esn.replay_window = size;
-            replay_esn.bmp = Vec::default();
+            let replay_esn = XfrmReplayEsn::new(size)
+                .map_err(Error::Encode)?
+                .with_outbound_sequence(
+                    (u64::from(offload_seq_hi) << 32) | u64::from(offload_seq),
+                )
+                .with_inbound_sequence(
+                    (u64::from(seq_hi) << 32) | u64::from(seq),
+                );
             self.message
                 .attributes
                 .push(XfrmAttribute::ReplayEsnValue(replay_esn));
@@ -199,7 +202,7 @@ impl StateModifyRequest {
             }
             self.message.user_sa_info.replay_window = size as u8;
         }
-        self
+        Ok(self)
     }
 
     pub fn time_limit(mut self, soft: u64, hard: u64) -> Self {
@@ -240,14 +243,15 @@ impl StateModifyRequest {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Self {
+    ) -> Result<Self, Error> {
+        selector(src_addr, src_prefix_len, dst_addr, dst_prefix_len)?;
         self.message.user_sa_info.selector = self
             .message
             .user_sa_info
             .selector
             .with_source_prefix(src_addr, src_prefix_len)
             .with_destination_prefix(dst_addr, dst_prefix_len);
-        self
+        Ok(self)
     }
     pub fn selector_protocol(mut self, proto: impl Into<XfrmIpProtocol>) -> Self {
         self.message.user_sa_info.selector.protocol = proto.into();

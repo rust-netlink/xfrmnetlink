@@ -36,11 +36,78 @@ pub use crate::policy::*;
 mod state;
 pub use crate::state::*;
 
-pub(crate) fn security_context(secctx: &[u8]) -> netlink_packet_xfrm::XfrmSecurityCtx {
-    let mut context = netlink_packet_xfrm::XfrmSecurityCtx::default();
-    let secctx = &secctx[..secctx.len().min(255)];
-    context
-        .set_context(secctx)
-        .expect("security context is at most 255 bytes");
-    context
+pub(crate) fn security_context(
+    secctx: &[u8],
+) -> Result<netlink_packet_xfrm::XfrmSecurityCtx, Error> {
+    netlink_packet_xfrm::XfrmSecurityCtx::new(
+        netlink_packet_xfrm::XfrmSecurityCtxAlg::Selinux,
+        netlink_packet_xfrm::XfrmSecurityCtxDoi::Lsm,
+        secctx,
+    )
+    .map_err(Error::Encode)
+}
+
+pub(crate) fn selector(
+    src_addr: std::net::IpAddr,
+    src_prefix_len: u8,
+    dst_addr: std::net::IpAddr,
+    dst_prefix_len: u8,
+) -> Result<netlink_packet_xfrm::XfrmSelector, Error> {
+    netlink_packet_xfrm::XfrmSelector::new(
+        src_addr,
+        src_prefix_len,
+        dst_addr,
+        dst_prefix_len,
+    )
+    .map_err(Error::Encode)
+}
+
+pub(crate) fn validate_address_pair(
+    src_addr: std::net::IpAddr,
+    dst_addr: std::net::IpAddr,
+) -> Result<(), Error> {
+    netlink_packet_xfrm::XfrmUserSaInfo::new(src_addr, dst_addr)
+        .map(|_| ())
+        .map_err(Error::Encode)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    use super::{security_context, selector, validate_address_pair, Error};
+
+    #[test]
+    fn security_context_rejects_overlong_values() {
+        let max = security_context(&[b'a'; 255]).unwrap();
+        assert_eq!(max.context().len(), 255);
+
+        let err = security_context(&[b'a'; 256]).unwrap_err();
+        assert!(matches!(err, Error::Encode(_)));
+    }
+
+    #[test]
+    fn selector_rejects_mismatched_families_and_prefixes() {
+        let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
+        let v6: IpAddr = Ipv6Addr::LOCALHOST.into();
+
+        assert!(matches!(
+            selector(v4, 24, v6, 64),
+            Err(Error::Encode(_))
+        ));
+        assert!(matches!(
+            selector(v4, 33, v4, 24),
+            Err(Error::Encode(_))
+        ));
+        assert!(selector(v4, 24, v4, 24).is_ok());
+    }
+
+    #[test]
+    fn address_pair_rejects_mismatched_families() {
+        let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
+        let v6: IpAddr = Ipv6Addr::LOCALHOST.into();
+
+        assert!(validate_address_pair(v4, v6).is_err());
+        assert!(validate_address_pair(v4, v4).is_ok());
+    }
 }

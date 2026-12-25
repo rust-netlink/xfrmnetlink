@@ -41,15 +41,15 @@ impl StateDumpRequest {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Self {
+    ) -> Result<Self, Error> {
         set_address_filter(
             &mut self.message,
             src_addr,
             src_prefix_len,
             dst_addr,
             dst_prefix_len,
-        );
-        self
+        )?;
+        Ok(self)
     }
 
     /// Restrict the dump to states of the given transform protocol.
@@ -92,16 +92,17 @@ fn set_address_filter(
     src_prefix_len: u8,
     dst_addr: IpAddr,
     dst_prefix_len: u8,
-) {
-    let addr_filter = XfrmAddressFilter::default()
-        .with_source_prefix(src_addr, src_prefix_len)
-        .with_destination_prefix(dst_addr, dst_prefix_len);
+) -> Result<(), Error> {
+    let addr_filter =
+        XfrmAddressFilter::new(src_addr, src_prefix_len, dst_addr, dst_prefix_len)
+            .map_err(Error::Encode)?;
     message
         .attributes
         .retain(|attr| !matches!(attr, XfrmAttribute::AddressFilter(_)));
     message
         .attributes
         .push(XfrmAttribute::AddressFilter(addr_filter));
+    Ok(())
 }
 
 fn set_protocol(
@@ -144,8 +145,8 @@ mod tests {
         let src = Ipv4Addr::new(192, 0, 2, 1).into();
         let dst = Ipv4Addr::new(198, 51, 100, 1).into();
         let mut message = XfrmGetDumpMessage::default();
-        super::set_address_filter(&mut message, src, 24, dst, 24);
-        super::set_address_filter(&mut message, src, 16, dst, 16);
+        super::set_address_filter(&mut message, src, 24, dst, 24).unwrap();
+        super::set_address_filter(&mut message, src, 16, dst, 16).unwrap();
         super::set_protocol(&mut message, XfrmStateFilterProtocol::Esp);
         super::set_protocol(&mut message, XfrmStateFilterProtocol::Ah);
 
