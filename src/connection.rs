@@ -8,7 +8,7 @@ use netlink_proto::{sys::AsyncSocket, Connection, NetlinkUnsolicitedStream};
 
 const NETLINK_XFRM: i32 = libc::NETLINK_XFRM;
 
-#[cfg(any(feature = "tokio_socket", feature = "smol_socket"))]
+#[cfg(any(feature = "tokio_socket", feature = "async_io_socket"))]
 #[allow(clippy::type_complexity)]
 pub fn new_connection() -> io::Result<(
     Connection<XfrmMessage>,
