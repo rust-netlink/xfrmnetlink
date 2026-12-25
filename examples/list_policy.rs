@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+#![allow(clippy::result_large_err)]
+
 use futures::stream::TryStreamExt;
 use std::env;
 use xfrmnetlink::{new_connection, Error, Handle};
