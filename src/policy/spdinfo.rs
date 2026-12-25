@@ -118,6 +118,18 @@ impl PolicySetSpdInfoRequest {
         Ok(())
     }
 
+    /// Execute the request without waiting for an ACK response.
+    pub fn execute_noack(self) -> Result<(), Error> {
+        let PolicySetSpdInfoRequest { handle, message } = self;
+
+        let mut req = NetlinkMessage::from(XfrmMessage::NewSpdInfo(message));
+        req.header.flags = NLM_F_REQUEST;
+
+        handle.notify(req)?;
+
+        Ok(())
+    }
+
     /// Return a mutable reference to the request message.
     pub fn message_mut(&mut self) -> &mut XfrmNewSpdInfoMessage {
         &mut self.message

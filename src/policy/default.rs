@@ -95,7 +95,7 @@ impl PolicySetDefaultRequest {
         let mut req = NetlinkMessage::from(XfrmMessage::SetPolicyDefault(message));
         req.header.flags = NLM_F_REQUEST;
 
-        let mut _response = handle.request(req)?;
+        handle.notify(req)?;
 
         Ok(())
     }

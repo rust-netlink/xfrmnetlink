@@ -222,7 +222,7 @@ impl PolicyModifyRequest {
         };
         req.header.flags = NLM_F_REQUEST;
 
-        let mut _response = handle.request(req)?;
+        handle.notify(req)?;
 
         Ok(())
     }
