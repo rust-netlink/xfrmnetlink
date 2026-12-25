@@ -4,7 +4,9 @@ use futures::stream::StreamExt;
 use std::net::IpAddr;
 
 use crate::{security_context, selector, try_nl, Error, Handle};
-use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
+use netlink_packet_core::{
+    NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
+};
 use netlink_packet_xfrm::{
     XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute, XfrmEncapTmpl, XfrmEncapType,
     XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode, XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn,
@@ -306,12 +308,7 @@ impl StateModifyRequest {
             update,
         } = self;
 
-        let mut req = if update {
-            NetlinkMessage::from(XfrmMessage::UpdateSa(message))
-        } else {
-            NetlinkMessage::from(XfrmMessage::NewSa(message))
-        };
-        req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
+        let req = request(message, update, true);
 
         let mut response = handle.request(req)?;
 
@@ -329,12 +326,7 @@ impl StateModifyRequest {
             update,
         } = self;
 
-        let mut req = if update {
-            NetlinkMessage::from(XfrmMessage::UpdateSa(message))
-        } else {
-            NetlinkMessage::from(XfrmMessage::NewSa(message))
-        };
-        req.header.flags = NLM_F_REQUEST;
+        let req = request(message, update, false);
 
         handle.notify(req)?;
 
@@ -345,6 +337,28 @@ impl StateModifyRequest {
     pub fn message_mut(&mut self) -> &mut XfrmStateModifyMessage {
         &mut self.message
     }
+}
+
+fn request(
+    message: XfrmStateModifyMessage,
+    update: bool,
+    ack: bool,
+) -> NetlinkMessage<XfrmMessage> {
+    let mut req = if update {
+        NetlinkMessage::from(XfrmMessage::UpdateSa(message))
+    } else {
+        NetlinkMessage::from(XfrmMessage::NewSa(message))
+    };
+    let mut flags = if update {
+        NLM_F_REQUEST | NLM_F_REPLACE
+    } else {
+        NLM_F_REQUEST | NLM_F_CREATE | NLM_F_EXCL
+    };
+    if ack {
+        flags |= NLM_F_ACK;
+    }
+    req.header.flags = flags;
+    req
 }
 
 fn set_state_flags(message: &mut XfrmStateModifyMessage, flags: XfrmStateFlags) {
@@ -432,11 +446,14 @@ fn set_replay_window(
 
 #[cfg(test)]
 mod tests {
+    use netlink_packet_core::{
+        NetlinkPayload, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
+    };
     use netlink_packet_xfrm::{
-        XfrmAttribute, XfrmReplayEsn, XfrmStateFlags, XfrmStateModifyMessage,
+        XfrmAttribute, XfrmMessage, XfrmReplayEsn, XfrmStateFlags, XfrmStateModifyMessage,
     };
 
-    use super::{set_replay_window, set_state_flags};
+    use super::{request, set_replay_window, set_state_flags};
 
     fn esn_attr(message: &XfrmStateModifyMessage) -> Option<&XfrmReplayEsn> {
         message.attributes.iter().find_map(|attr| match attr {
@@ -494,5 +511,36 @@ mod tests {
         set_replay_window(&mut message, 128, 0, 0, 0, 0).unwrap();
         assert!(esn_attr(&message).is_some());
         assert!(set_replay_window(&mut message, 4097, 0, 0, 0, 0).is_err());
+    }
+
+    #[test]
+    fn add_and_update_requests_set_expected_flags() {
+        let add = request(XfrmStateModifyMessage::default(), false, true);
+        let (header, payload) = add.into_parts();
+        assert_eq!(
+            header.flags,
+            NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL
+        );
+        assert!(matches!(
+            payload,
+            NetlinkPayload::InnerMessage(XfrmMessage::NewSa(_))
+        ));
+
+        let update = request(XfrmStateModifyMessage::default(), true, true);
+        let (header, payload) = update.into_parts();
+        assert_eq!(header.flags, NLM_F_REQUEST | NLM_F_ACK | NLM_F_REPLACE);
+        assert!(matches!(
+            payload,
+            NetlinkPayload::InnerMessage(XfrmMessage::UpdateSa(_))
+        ));
+    }
+
+    #[test]
+    fn noack_requests_keep_create_and_replace_flags() {
+        let add = request(XfrmStateModifyMessage::default(), false, false);
+        assert_eq!(add.header.flags, NLM_F_REQUEST | NLM_F_CREATE | NLM_F_EXCL);
+
+        let update = request(XfrmStateModifyMessage::default(), true, false);
+        assert_eq!(update.header.flags, NLM_F_REQUEST | NLM_F_REPLACE);
     }
 }
