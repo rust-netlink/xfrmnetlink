@@ -1,4 +1,43 @@
 # Changelog
+## [1.0.0-rc1] - 2026-12-25
+### Breaking changes
+ - Redesign state replay-window builder. (9630e04)
+ - Require concrete state identifiers for lookup and delete. (406e953)
+ - build: gate examples on tokio_socket and declare MSRV. (77b86f6)
+ - API break: return Stream from StateAllocSpiRequest::execute. (f77616f)
+ - API break: align response macros with rtnetlink. (2cf38c3)
+ - API break: validate XFRM request inputs eagerly. (901efb4)
+ - API break: align query API with rtnetlink. (af2401e)
+ - API break: use typed XFRM flag values. (644075b)
+ - API break: accept shared handle and preserve netlink errors. (33edd4f)
+ - API break: re-export upstream netlink crates. (afd1d03)
+ - API break: build: rename smol_socket feature to async_io_socket. (f328db7)
+ - Adapt to rust-netlink 1.0.0 RC releases. (e25504e)
+ - Use netlink-packet-core and netlink-proto 1.0.0-rc2. (709a10d)
+
+### New features
+ - Add kernel errno classification helpers to Error. (b6f793a)
+ - Add selector port masks and typed state direction. (e37b757)
+ - api: derive Debug/Clone and mark requests must_use. (b8d8177)
+ - Use notify() for no-ACK requests and add SPD info no-ACK. (4491346)
+ - Add rtnetlink-style connection constructors. (44aee44)
+
+### Bug fixes
+ - doc: Remove finished task or won't fix tasks. (5121fb2)
+ - Add README usage example as crate doctest. (2fb7a3f)
+ - Document remaining public API items. (b1edee2)
+ - Document no-ACK and lifecycle contracts. (f6f1f49)
+ - Replace single-valued attributes in request setters. (1d1580f)
+ - Set create and replace flags on modify requests. (a2a36c3)
+ - docs: prune completed TODO items. (850b8c4)
+ - build: drop unused async-global-executor dependency. (a5a2bad)
+ - docs: add remaining 1.0 review tasks to TODO.md. (0577e88)
+ - docs: fix state flush request description. (9c68d78)
+ - Fix high replay sequence bits when ESN is set later. (4f96832)
+ - examples: use multicast constructor and clean warnings. (86cb1fa)
+ - tests: add public API surface checks. (df6b3a7)
+ - Fix replay window ESN builder ordering. (44bbb80)
+
 ## [0.4.1] - 2026-11-04
 ### Breaking changes
  - N/A
