@@ -9,6 +9,9 @@ use netlink_packet_core::NetlinkMessage;
 use netlink_packet_xfrm::XfrmMessage;
 use netlink_proto::{sys::SocketAddr, ConnectionHandle, NetlinkProtoError};
 
+/// A shared handle for sending XFRM requests over a netlink connection.
+///
+/// Cloning the handle produces another handle to the same connection.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Handle(ConnectionHandle<XfrmMessage>);

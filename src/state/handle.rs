@@ -9,11 +9,13 @@ use super::{
 use crate::{Error, Handle};
 use netlink_packet_xfrm::XfrmStateProtocol;
 
+/// A handle for issuing XFRM state requests.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct StateHandle(Handle);
 
 impl StateHandle {
+    /// Create a state handle from a shared [`Handle`].
     pub fn new(handle: Handle) -> Self {
         StateHandle(handle)
     }

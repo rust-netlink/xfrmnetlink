@@ -43,11 +43,13 @@ impl PolicyDeleteRequest {
         PolicyDeleteRequest { handle, message }
     }
 
+    /// Set the policy direction (`in`, `out`, or `forward`).
     pub fn direction(mut self, direction: impl Into<XfrmPolicyDirection>) -> Self {
         self.message.user_policy_id.direction = direction.into();
         self
     }
 
+    /// Set the policy type (`XFRMA_POLICY_TYPE`).
     pub fn ptype(mut self, ptype: impl Into<XfrmPolicyType>) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -56,6 +58,9 @@ impl PolicyDeleteRequest {
         );
         self
     }
+    /// Set the SELinux security context (`XFRMA_SEC_CTX`).
+    ///
+    /// Returns an error if the context is longer than 255 bytes.
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
         let secctx = security_context(secctx)?;
         replace_attribute(
@@ -78,6 +83,7 @@ impl PolicyDeleteRequest {
         self.message.user_policy_id.index = index;
         self
     }
+    /// Set the interface ID (`XFRMA_IF_ID`) the policy is bound to.
     pub fn ifid(mut self, ifid: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -86,6 +92,10 @@ impl PolicyDeleteRequest {
         );
         self
     }
+    /// Set the mark and mask (`XFRMA_MARK`) used to identify the policy.
+    ///
+    /// The mask must cover the mark used when the policy was added, or the
+    /// kernel may not match the policy.
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -95,10 +105,12 @@ impl PolicyDeleteRequest {
         self
     }
 
+    /// Set the IP protocol matched by the selector.
     pub fn selector_protocol(mut self, proto: impl Into<XfrmIpProtocol>) -> Self {
         self.message.user_policy_id.selector.protocol = proto.into();
         self
     }
+    /// Set the selector source port with a full (`u16::MAX`) mask.
     pub fn selector_protocol_src_port(self, port: u16) -> Self {
         self.selector_protocol_src_port_mask(port, u16::MAX)
     }
@@ -108,6 +120,7 @@ impl PolicyDeleteRequest {
         self.message.user_policy_id.selector.sport_mask = mask;
         self
     }
+    /// Set the selector destination port with a full (`u16::MAX`) mask.
     pub fn selector_protocol_dst_port(self, port: u16) -> Self {
         self.selector_protocol_dst_port_mask(port, u16::MAX)
     }
@@ -117,16 +130,20 @@ impl PolicyDeleteRequest {
         self.message.user_policy_id.selector.dport_mask = mask;
         self
     }
+    /// Set the selector ICMP type and its full mask.
     pub fn selector_protocol_type(mut self, proto_type: u8) -> Self {
         self.message.user_policy_id.selector.sport = proto_type as u16;
         self.message.user_policy_id.selector.sport_mask = u16::MAX;
         self
     }
+    /// Set the selector ICMP code and its full mask.
     pub fn selector_protocol_code(mut self, proto_code: u8) -> Self {
         self.message.user_policy_id.selector.dport = proto_code as u16;
         self.message.user_policy_id.selector.dport_mask = u16::MAX;
         self
     }
+    /// Set the selector GRE key, split across the source and destination
+    /// port fields with full masks.
     pub fn selector_protocol_gre_key(mut self, gre_key: u32) -> Self {
         self.message.user_policy_id.selector.sport = (gre_key >> 16) as u16;
         self.message.user_policy_id.selector.sport_mask = u16::MAX;
@@ -134,6 +151,8 @@ impl PolicyDeleteRequest {
         self.message.user_policy_id.selector.dport_mask = u16::MAX;
         self
     }
+    /// Set the interface index matched by the selector; zero matches any
+    /// interface.
     pub fn selector_dev_id(mut self, id: u32) -> Self {
         self.message.user_policy_id.selector.ifindex = id as i32;
         self

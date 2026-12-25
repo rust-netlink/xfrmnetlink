@@ -10,11 +10,13 @@ use super::{
 use crate::{Error, Handle};
 use netlink_packet_xfrm::XfrmPolicyDefaultAction;
 
+/// A handle for issuing XFRM policy requests.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct PolicyHandle(Handle);
 
 impl PolicyHandle {
+    /// Create a policy handle from a shared [`Handle`].
     pub fn new(handle: Handle) -> Self {
         PolicyHandle(handle)
     }

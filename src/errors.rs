@@ -6,13 +6,17 @@ use netlink_packet_core::{EncodeError, ErrorMessage, NetlinkMessage};
 use netlink_packet_xfrm::XfrmMessage;
 use netlink_proto::NetlinkProtoError;
 
+/// Errors returned by XFRM netlink requests.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 #[allow(clippy::large_enum_variant)]
 pub enum Error {
+    /// The kernel replied with a message type that was not expected for the
+    /// request.
     #[error("Received an unexpected message {0:?}")]
     UnexpectedMessage(NetlinkMessage<XfrmMessage>),
 
+    /// The kernel replied with a netlink error message.
     #[error("Received a netlink error message {0}")]
     NetlinkError(#[source] ErrorMessage),
 
@@ -21,6 +25,7 @@ pub enum Error {
     #[error("A netlink request failed")]
     RequestFailed,
 
+    /// The netlink connection or protocol failed.
     #[error("A netlink protocol error occurred: {0}")]
     NetlinkProtoError(#[source] NetlinkProtoError),
 
@@ -31,6 +36,7 @@ pub enum Error {
     #[error("A netlink dump failed with code {0}")]
     NetlinkDumpError(i32),
 
+    /// An XFRM message or attribute could not be encoded.
     #[error("Failed to encode an XFRM message: {0}")]
     Encode(#[source] EncodeError),
 }

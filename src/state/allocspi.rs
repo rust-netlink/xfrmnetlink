@@ -34,6 +34,10 @@ impl StateAllocSpiRequest {
         Ok(StateAllocSpiRequest { handle, message })
     }
 
+    /// Set the transform protocol for the allocated SPI.
+    ///
+    /// Returns an error if the current SPI range is invalid for the
+    /// protocol.
     pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Result<Self, Error> {
         self.message
             .spi_info
@@ -41,6 +45,10 @@ impl StateAllocSpiRequest {
             .map_err(Error::Encode)?;
         Ok(self)
     }
+    /// Set the inclusive SPI range to allocate from.
+    ///
+    /// Returns an error if `spi_min` is greater than `spi_max` or if an
+    /// IPComp range exceeds the 16-bit SPI maximum.
     pub fn spi_range(mut self, spi_min: u32, spi_max: u32) -> Result<Self, Error> {
         self.message
             .spi_info
@@ -48,10 +56,12 @@ impl StateAllocSpiRequest {
             .map_err(Error::Encode)?;
         Ok(self)
     }
+    /// Set the XFRM mode of the state to allocate.
     pub fn mode(mut self, mode: impl Into<XfrmMode>) -> Self {
         self.message.spi_info.info.mode = mode.into();
         self
     }
+    /// Set the mark and mask (`XFRMA_MARK`) used to select the state.
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -60,16 +70,22 @@ impl StateAllocSpiRequest {
         );
         self
     }
+    /// Set the request ID (`reqid`) of the state to allocate.
     pub fn reqid(mut self, reqid: u32) -> Self {
         self.message.spi_info.info.reqid = reqid;
         self
     }
-    // Not sure how the kernel is using this, seems to always come back as 0.
+    /// Set the sequence number of the state to allocate.
+    ///
+    /// The kernel's use of this field is unclear; it appears to return as
+    /// zero.
     pub fn seq(mut self, seq: u32) -> Self {
         self.message.spi_info.info.seq = seq;
         self
     }
-    // Not in iproute2, but kernel allows it
+    /// Set the interface ID (`XFRMA_IF_ID`) the state is bound to.
+    ///
+    /// This is not exposed by iproute2, but the kernel accepts it.
     pub fn ifid(mut self, ifid: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,

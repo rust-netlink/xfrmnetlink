@@ -8,6 +8,7 @@
 //! The [`packet_core`], [`packet_xfrm`], [`proto`] and [`sys`] modules re-export
 //! the upstream crates whose types are part of this crate's public API.
 
+#![warn(missing_docs)]
 #![allow(clippy::module_inception)]
 #![allow(clippy::result_large_err)]
 
