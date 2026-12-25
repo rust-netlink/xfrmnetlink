@@ -18,6 +18,12 @@ impl Handle {
         Handle(conn)
     }
 
+    /// Send a request and return a stream of raw response messages.
+    ///
+    /// Kernel error replies are yielded as `NetlinkPayload::Error` items;
+    /// the request builders translate them with [`Error::NetlinkError`].
+    /// The stream ends when the request completes (acknowledgment, end of
+    /// dump, or a connection error).
     pub fn request(
         &self,
         message: NetlinkMessage<XfrmMessage>,
@@ -39,7 +45,15 @@ impl Handle {
     /// Resolves once the underlying connection has terminated.
     ///
     /// Yields `Ok(())` after a clean shutdown, or the terminal error that
-    /// stopped the connection.
+    /// stopped the connection. The connection terminates when its task is
+    /// dropped or aborted, when the socket fails, or after every `Handle`
+    /// clone and the unsolicited stream have been dropped. Once this
+    /// future resolves, requests and notifications through any remaining
+    /// clone fail, and the unsolicited stream ends after buffered messages
+    /// are drained.
+    ///
+    /// Dropping one `Handle` clone does not stop the connection while
+    /// other clones or the unsolicited stream remain.
     pub fn closed(
         &self,
     ) -> impl Future<Output = Result<(), Arc<NetlinkProtoError>>>
@@ -50,6 +64,13 @@ impl Handle {
         self.0.closed()
     }
 
+    /// Send a message without waiting for a response.
+    ///
+    /// This is fire-and-forget: the call reports only local encoding and
+    /// send failures. Any kernel reply, including `NLMSG_ERROR`, is
+    /// forwarded to the connection's unsolicited message stream instead
+    /// of being returned here. Use a request builder or [`Handle::request`]
+    /// when the caller needs to observe kernel errors.
     pub fn notify(&self, msg: NetlinkMessage<XfrmMessage>) -> Result<(), Error> {
         self.0
             .notify(msg, SocketAddr::new(0, 0))

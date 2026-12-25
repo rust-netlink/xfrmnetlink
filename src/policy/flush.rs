@@ -50,7 +50,12 @@ impl PolicyFlushRequest {
         Ok(())
     }
 
-    /// Execute the request without waiting for an ACK response.
+    /// Send the request without waiting for an ACK response.
+    ///
+    /// This uses [`Handle::notify`] and does not track a response. Kernel
+    /// errors are delivered to the connection's unsolicited message stream
+    /// instead of being returned from this method. Use [`Self::execute`] when
+    /// the caller needs to observe kernel errors.
     pub fn execute_noack(self) -> Result<(), Error> {
         let PolicyFlushRequest { handle, message } = self;
 
@@ -63,6 +68,10 @@ impl PolicyFlushRequest {
     }
 
     /// Return a mutable reference to the request message.
+    ///
+    /// This is a raw escape hatch: mutations bypass the validating builder
+    /// methods and may produce duplicate, invalid, or unprocessed attributes.
+    /// Prefer the request builder methods when possible.
     pub fn message_mut(&mut self) -> &mut XfrmPolicyFlushMessage {
         &mut self.message
     }
