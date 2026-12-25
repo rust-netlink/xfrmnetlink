@@ -3,12 +3,14 @@
 use std::net::IpAddr;
 
 use super::{
-    PolicyDeleteRequest, PolicyFlushRequest, PolicyGetDefaultRequest, PolicyGetRequest,
-    PolicyGetSpdInfoRequest, PolicyModifyRequest, PolicySetDefaultRequest, PolicySetSpdInfoRequest,
+    PolicyDeleteRequest, PolicyDumpRequest, PolicyFlushRequest,
+    PolicyGetDefaultRequest, PolicyGetSpdInfoRequest, PolicyLookupRequest,
+    PolicyModifyRequest, PolicySetDefaultRequest, PolicySetSpdInfoRequest,
 };
 use crate::Handle;
 use netlink_packet_xfrm::XfrmPolicyDefaultAction;
 
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct PolicyHandle(Handle);
 
@@ -62,15 +64,16 @@ impl PolicyHandle {
         PolicyFlushRequest::new(self.0.clone())
     }
 
-    /// Get xfrm policy (equivalent to `ip xfrm policy get <selector>`)
-    pub fn get(
+    /// Look up one xfrm policy specifying selector parameters (equivalent to
+    /// `ip xfrm policy get <selector>`)
+    pub fn lookup(
         &self,
         src_addr: IpAddr,
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> PolicyGetRequest {
-        PolicyGetRequest::new(
+    ) -> PolicyLookupRequest {
+        PolicyLookupRequest::new(
             self.0.clone(),
             src_addr,
             src_prefix_len,
@@ -84,14 +87,15 @@ impl PolicyHandle {
         PolicyGetDefaultRequest::new(self.0.clone())
     }
 
-    /// Get (dump) all xfrm policies (equivalent to `ip xfrm policy list`)
-    pub fn get_dump(&self) -> PolicyGetRequest {
-        PolicyGetRequest::new_dump(self.0.clone())
+    /// Dump all xfrm policies (equivalent to `ip xfrm policy list`)
+    pub fn dump(&self) -> PolicyDumpRequest {
+        PolicyDumpRequest::new(self.0.clone())
     }
 
-    /// Get xfrm policy specifying the index (equivalent to `ip xfrm policy get index`)
-    pub fn get_index(&self, index: u32) -> PolicyGetRequest {
-        PolicyGetRequest::new_index(self.0.clone(), index)
+    /// Look up one xfrm policy specifying the index (equivalent to
+    /// `ip xfrm policy get index`)
+    pub fn lookup_index(&self, index: u32) -> PolicyLookupRequest {
+        PolicyLookupRequest::new_index(self.0.clone(), index)
     }
 
     /// Get xfrm spd statistics (equivalent to `ip xfrm policy count`)

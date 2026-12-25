@@ -23,7 +23,7 @@ async fn main() -> Result<(), Error> {
 }
 
 async fn dump_policies(handle: Handle) -> Result<(), Error> {
-    let mut req = handle.policy().get_dump().execute();
+    let mut req = handle.policy().dump().execute();
 
     while let Some(msg) = req.try_next().await? {
         println!("{:?}", msg);
