@@ -75,10 +75,11 @@ impl StateAllocSpiRequest {
         self.message.spi_info.info.reqid = reqid;
         self
     }
-    /// Set the sequence number of the state to allocate.
+    /// Set the sequence number of the acquire request to allocate the SPI for.
     ///
-    /// The kernel's use of this field is unclear; it appears to return as
-    /// zero.
+    /// Use [`AcquireNotification::seq`](crate::AcquireNotification::seq). The
+    /// kernel falls back to matching the other parameters if no pending
+    /// request has this sequence number.
     pub fn seq(mut self, seq: u32) -> Self {
         self.message.spi_info.info.seq = seq;
         self

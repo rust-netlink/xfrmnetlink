@@ -9,12 +9,13 @@ use std::fmt::Debug;
 #[test]
 fn crate_root_types_are_nameable() {
     use xfrmnetlink::{
-        Error, Handle, PolicyDeleteRequest, PolicyDumpRequest, PolicyFlushRequest,
-        PolicyGetDefaultRequest, PolicyGetSpdInfoRequest, PolicyHandle, PolicyLookupRequest,
-        PolicyModifyRequest, PolicySetDefaultRequest, PolicySetSpdInfoRequest,
-        StateAllocSpiRequest, StateDeleteRequest, StateDumpRequest, StateFlushRequest,
-        StateGetSadInfoRequest, StateHandle, StateLookupRequest, StateModifyRequest, AUTH_ALG_NULL,
-        COMP_ALG_DEFLATE, ENC_ALG_NULL,
+        AcquireNotification, Error, ExpireNotification, Handle, Notification, PolicyDeleteRequest,
+        PolicyDumpRequest, PolicyExpireNotification, PolicyFlushRequest, PolicyGetDefaultRequest,
+        PolicyGetSpdInfoRequest, PolicyHandle, PolicyLookupRequest, PolicyModifyRequest,
+        PolicySetDefaultRequest, PolicySetSpdInfoRequest, ReportNotification, StateAllocSpiRequest,
+        StateDeleteRequest, StateDumpRequest, StateFlushRequest, StateGetSadInfoRequest,
+        StateHandle, StateLookupRequest, StateModifyRequest, AUTH_ALG_NULL, COMP_ALG_DEFLATE,
+        ENC_ALG_NULL,
     };
 }
 

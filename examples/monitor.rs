@@ -4,8 +4,8 @@
 
 use futures::stream::StreamExt;
 use netlink_packet_core::NetlinkPayload;
-use xfrmnetlink::new_multicast_connection;
 use xfrmnetlink::packet_xfrm::XfrmMulticastGroup;
+use xfrmnetlink::{new_multicast_connection, Notification};
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
@@ -33,11 +33,17 @@ async fn main() -> Result<(), String> {
                 break;
             }
         };
-        let payload = message.payload;
-        if let NetlinkPayload::InnerMessage(xfrm_msg) = payload {
-            println!("XFRM event message - {:?}", xfrm_msg);
-        } else {
-            println!("Other netlink message - {:?}", payload);
+        match Notification::decode(&message) {
+            Some(Notification::Acquire(acquire)) => println!("Acquire - {:?}", acquire),
+            Some(Notification::Expire(expire)) => println!("Expire - {:?}", expire),
+            Some(Notification::PolicyExpire(expire)) => println!("Policy expire - {:?}", expire),
+            Some(Notification::Report(report)) => println!("Report - {:?}", report),
+            _ => match message.payload {
+                NetlinkPayload::InnerMessage(xfrm_msg) => {
+                    println!("XFRM event message - {:?}", xfrm_msg)
+                }
+                payload => println!("Other netlink message - {:?}", payload),
+            },
         }
     }
     Ok(())

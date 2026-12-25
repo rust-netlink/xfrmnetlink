@@ -23,6 +23,9 @@ pub use crate::handle::*;
 
 mod macros;
 
+mod notification;
+pub use crate::notification::*;
+
 mod policy;
 pub use crate::policy::*;
 

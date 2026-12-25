@@ -30,7 +30,9 @@ pub fn new_connection() -> io::Result<(
 /// Create a new XFRM netlink connection joined to the given multicast groups.
 ///
 /// This is the equivalent of binding the socket to the `XFRMNLGRP_*` groups
-/// for listening to asynchronous XFRM notifications.
+/// for listening to asynchronous XFRM notifications. Use
+/// [`Notification::decode`](crate::Notification::decode) to convert the
+/// received messages into typed notifications.
 #[cfg(any(feature = "tokio_socket", feature = "async_io_socket"))]
 #[allow(clippy::type_complexity)]
 pub fn new_multicast_connection(
@@ -65,6 +67,9 @@ where
 
 /// Create a new XFRM netlink connection joined to the given multicast groups
 /// using a custom socket type.
+///
+/// Use [`Notification::decode`](crate::Notification::decode) to convert the
+/// received messages into typed notifications.
 #[allow(clippy::type_complexity)]
 pub fn new_multicast_connection_with_socket<S>(
     groups: &[XfrmMulticastGroup],
