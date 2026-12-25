@@ -407,7 +407,11 @@ fn set_replay_window(
         )
     });
 
-    if size > u32::BITS || message.user_sa_info.flags.contains(XfrmStateFlags::Esn) {
+    if size > u32::BITS
+        || seq_hi != 0
+        || offload_seq_hi != 0
+        || message.user_sa_info.flags.contains(XfrmStateFlags::Esn)
+    {
         let replay_esn = XfrmReplayEsn::new(size)
             .map_err(Error::Encode)?
             .with_outbound_sequence((u64::from(offload_seq_hi) << 32) | u64::from(offload_seq))
@@ -470,6 +474,16 @@ mod tests {
         let esn = esn_attr(&message).unwrap();
         assert_eq!(esn.replay_window, 64);
         assert_eq!(esn.bmp_len, 2);
+        assert_eq!((esn.seq, esn.seq_hi), (1, 2));
+        assert_eq!((esn.oseq, esn.oseq_hi), (3, 4));
+    }
+
+    #[test]
+    fn high_sequence_bits_survive_later_esn_flag() {
+        let mut message = XfrmStateModifyMessage::default();
+        set_replay_window(&mut message, 32, 1, 2, 3, 4).unwrap();
+        set_state_flags(&mut message, XfrmStateFlags::Esn);
+        let esn = esn_attr(&message).unwrap();
         assert_eq!((esn.seq, esn.seq_hi), (1, 2));
         assert_eq!((esn.oseq, esn.oseq_hi), (3, 4));
     }
