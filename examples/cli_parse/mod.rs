@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 
+#![allow(dead_code)]
+
 use std::iter::Peekable;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 
-use hex;
 use ipnet::IpNet;
 use netlink_packet_xfrm::{
     IpProtocol, XfrmEncapType, XfrmMode, XfrmOffloadFlags, XfrmPolicyAction,

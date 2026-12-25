@@ -1,31 +1,29 @@
 // SPDX-License-Identifier: MIT
 
+#![allow(clippy::result_large_err)]
+
 //! This example opens a netlink socket, listens for xfrm events, and prints the received messages.
 
 use futures::stream::StreamExt;
 use netlink_packet_core::NetlinkPayload;
-use netlink_proto::sys::{AsyncSocket, SocketAddr};
-use xfrmnetlink::new_connection;
+use xfrmnetlink::new_multicast_connection;
+use xfrmnetlink::packet_xfrm::XfrmMulticastGroup;
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
-    // Open the netlink socket
-    let (connection, _, mut messages) = new_connection().map_err(|e| format!("{}", e))?;
-
-    // Can specify various XFRMNLGRP_* flags to specify specific messages to listen for.
-    let xfrmgrp_flags: u32 = u32::MAX;
-
-    // A netlink socket address is created with said flags.
-    let addr = SocketAddr::new(0, xfrmgrp_flags);
-
-    // Said address is bound so new conenctions and thus new message broadcasts can be received.
-    connection
-        .socket_ref()
-        .socket_ref()
-        .bind(&addr)
-        .expect("failed to bind");
-
-    //connection.socket_ref().socket_ref().set_listen_all_namespaces(true).map_err(|e| format!("{}", e))?;
+    // Join every XFRM multicast group to receive all XFRM notifications.
+    let groups = [
+        XfrmMulticastGroup::Acquire,
+        XfrmMulticastGroup::Expire,
+        XfrmMulticastGroup::Sa,
+        XfrmMulticastGroup::Policy,
+        XfrmMulticastGroup::AsyncEvents,
+        XfrmMulticastGroup::Report,
+        XfrmMulticastGroup::Migrate,
+        XfrmMulticastGroup::Mapping,
+    ];
+    let (connection, _handle, mut messages) =
+        new_multicast_connection(&groups).map_err(|e| format!("{}", e))?;
 
     tokio::spawn(connection);
 
@@ -39,11 +37,7 @@ async fn main() -> Result<(), String> {
         };
         let payload = message.payload;
         if let NetlinkPayload::InnerMessage(xfrm_msg) = payload {
-            // Could match on XfrmMessage enum variants to print something unique
-            match xfrm_msg {
-                //XfrmMessage::NewSa(_m) => {}
-                _ => println!("XFRM event message - {:?}", xfrm_msg),
-            };
+            println!("XFRM event message - {:?}", xfrm_msg);
         } else {
             println!("Other netlink message - {:?}", payload);
         }

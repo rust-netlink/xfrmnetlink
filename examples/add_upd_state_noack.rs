@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+#![allow(clippy::result_large_err)]
+
 use futures::stream::StreamExt;
 use netlink_packet_core::NetlinkPayload;
 use netlink_proto::sys::{AsyncSocket, SocketAddr};
@@ -21,7 +23,7 @@ async fn main() -> Result<(), Error> {
     let cli_args = match state_add_upd_parse_args(&args) {
         Ok(parsed_args) => parsed_args,
         Err(e) => {
-            eprintln!("{}", e.to_string());
+            eprintln!("{}", e);
             std::process::exit(1);
         }
     };

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+#![allow(clippy::result_large_err)]
+
 use futures::stream::TryStreamExt;
 use std::env;
 use xfrmnetlink::{new_connection, Error, Handle};
@@ -14,7 +16,7 @@ async fn main() -> Result<(), Error> {
     let cli_args = match state_alloc_spi_parse_args(&args) {
         Ok(parsed_args) => parsed_args,
         Err(e) => {
-            eprintln!("{}", e.to_string());
+            eprintln!("{}", e);
             usage();
             std::process::exit(1);
         }

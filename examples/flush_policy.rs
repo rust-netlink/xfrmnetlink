@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+#![allow(clippy::result_large_err)]
+
 use std::env;
 use xfrmnetlink::{new_connection, Error, Handle};
 
@@ -13,7 +15,7 @@ async fn main() -> Result<(), ()> {
     let cli_args = match policy_flush_parse_args(&args) {
         Ok(parsed_args) => parsed_args,
         Err(e) => {
-            eprintln!("{}", e.to_string());
+            eprintln!("{}", e);
             usage();
             std::process::exit(1);
         }
