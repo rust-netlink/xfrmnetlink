@@ -37,7 +37,7 @@ impl PolicyFlushRequest {
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
         let PolicyFlushRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
@@ -54,7 +54,7 @@ impl PolicyFlushRequest {
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
         let PolicyFlushRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 

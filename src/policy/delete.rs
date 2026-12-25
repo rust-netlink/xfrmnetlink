@@ -124,7 +124,7 @@ impl PolicyDeleteRequest {
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
         let PolicyDeleteRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
@@ -142,7 +142,7 @@ impl PolicyDeleteRequest {
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
         let PolicyDeleteRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 

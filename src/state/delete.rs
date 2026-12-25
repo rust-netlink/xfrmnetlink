@@ -52,7 +52,7 @@ impl StateDeleteRequest {
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
         let StateDeleteRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
@@ -70,7 +70,7 @@ impl StateDeleteRequest {
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
         let StateDeleteRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 

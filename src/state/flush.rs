@@ -28,7 +28,7 @@ impl StateFlushRequest {
     /// Execute the request.
     pub async fn execute(self) -> Result<(), Error> {
         let StateFlushRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
@@ -45,7 +45,7 @@ impl StateFlushRequest {
     /// Execute the request without waiting for an ACK response.
     pub fn execute_noack(self) -> Result<(), Error> {
         let StateFlushRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 

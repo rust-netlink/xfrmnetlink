@@ -25,7 +25,7 @@ impl StateGetSadInfoRequest {
     /// Execute the request
     pub async fn execute(self) -> Result<XfrmNewSadInfoMessage, Error> {
         let StateGetSadInfoRequest {
-            mut handle,
+            handle,
             message,
         } = self;
 
