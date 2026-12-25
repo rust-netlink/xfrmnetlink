@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: MIT
 
 use futures::stream::StreamExt;
-use std::ffi::CString;
 use std::net::IpAddr;
 
-use crate::{try_nl, Error, Handle};
+use crate::{security_context, try_nl, Error, Handle, IntoBits};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    constants::*, state::ModifyMessage, Address, Alg, AlgAead, AlgAuth, EncapTmpl, Mark, Replay,
-    ReplayEsn, SecurityCtx, UserOffloadDev, XfrmAttrs, XfrmMessage, XFRM_ALG_AEAD_NAME_LEN,
-    XFRM_ALG_AUTH_NAME_LEN, XFRM_ALG_NAME_LEN,
+    XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute, XfrmEncapTmpl, XfrmEncapType,
+    XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode, XfrmOffloadFlags, XfrmReplay, XfrmReplayEsn,
+    XfrmSaExtraFlags, XfrmStateFlags, XfrmStateModifyMessage, XfrmStateProtocol,
+    XfrmUserOffloadDev,
 };
 
 /// A request to add or update xfrm state. This is equivalent to the `ip xfrm state add|update` commands.
 #[non_exhaustive]
 pub struct StateModifyRequest {
     handle: Handle,
-    message: ModifyMessage,
+    message: XfrmStateModifyMessage,
     update: bool,
 }
 
 impl StateModifyRequest {
     pub(crate) fn new(handle: Handle, update: bool, src_addr: IpAddr, dst_addr: IpAddr) -> Self {
-        let mut message = ModifyMessage::default();
+        let mut message = XfrmStateModifyMessage::default();
 
-        message.user_sa_info.source(&src_addr);
-        message.user_sa_info.destination(&dst_addr);
+        message.user_sa_info = message
+            .user_sa_info
+            .with_source(src_addr)
+            .with_destination(dst_addr);
 
         StateModifyRequest {
             handle,
@@ -34,8 +36,8 @@ impl StateModifyRequest {
         }
     }
 
-    pub fn protocol(mut self, protocol: u8) -> Self {
-        self.message.user_sa_info.id.proto = protocol;
+    pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Self {
+        self.message.user_sa_info.id.protocol = protocol.into();
         self
     }
     pub fn spi(mut self, spi: u32) -> Self {
@@ -43,101 +45,48 @@ impl StateModifyRequest {
         self
     }
 
-    pub fn authentication(mut self, alg_name: &str, key: &Vec<u8>) -> Result<Self, Error> {
-        let mut auth_name: [u8; XFRM_ALG_NAME_LEN] = [0; XFRM_ALG_NAME_LEN];
-        let mut c_auth_name = CString::new(alg_name)
-            .map_err(|_| Error::AlgName(alg_name.to_string()))?
-            .into_bytes_with_nul();
-
-        if c_auth_name.len() > XFRM_ALG_NAME_LEN {
-            c_auth_name.truncate(XFRM_ALG_NAME_LEN);
-            c_auth_name[XFRM_ALG_NAME_LEN - 1] = 0;
-        }
-        auth_name[0..c_auth_name.len()].copy_from_slice(c_auth_name.as_slice());
-
-        let alg_auth = Alg {
-            alg_name: auth_name,
-            alg_key_len: (key.len() * 8) as u32,
-            alg_key: key.clone(),
-        };
+    pub fn authentication(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
+        let alg_auth =
+            XfrmAlg::new(alg_name, key).map_err(|_| Error::AlgName(alg_name.to_string()))?;
 
         self.message
-            .nlas
-            .push(XfrmAttrs::AuthenticationAlg(alg_auth));
+            .attributes
+            .push(XfrmAttribute::AuthenticationAlg(alg_auth));
         Ok(self)
     }
 
     pub fn authentication_trunc(
         mut self,
         alg_name: &str,
-        key: &Vec<u8>,
+        key: &[u8],
         trunc_len: u32,
     ) -> Result<Self, Error> {
-        let mut auth_name: [u8; XFRM_ALG_AUTH_NAME_LEN] = [0; XFRM_ALG_AUTH_NAME_LEN];
-        let mut c_auth_name = CString::new(alg_name)
-            .map_err(|_| Error::AlgName(alg_name.to_string()))?
-            .into_bytes_with_nul();
-
-        if c_auth_name.len() > XFRM_ALG_AUTH_NAME_LEN {
-            c_auth_name.truncate(XFRM_ALG_AUTH_NAME_LEN);
-            c_auth_name[XFRM_ALG_AUTH_NAME_LEN - 1] = 0;
-        }
-        auth_name[0..c_auth_name.len()].copy_from_slice(c_auth_name.as_slice());
-
-        let alg_auth = AlgAuth {
-            alg_name: auth_name,
-            alg_key_len: (key.len() * 8) as u32,
-            alg_trunc_len: trunc_len,
-            alg_key: key.clone(),
-        };
+        let alg_auth = XfrmAlgAuth::new(alg_name, key, trunc_len)
+            .map_err(|_| Error::AlgName(alg_name.to_string()))?;
 
         self.message
-            .nlas
-            .push(XfrmAttrs::AuthenticationAlgTrunc(alg_auth));
+            .attributes
+            .push(XfrmAttribute::AuthenticationAlgTrunc(alg_auth));
         Ok(self)
     }
 
     pub fn compression(mut self, alg_name: &str) -> Result<Self, Error> {
-        let mut comp_name: [u8; XFRM_ALG_NAME_LEN] = [0; XFRM_ALG_NAME_LEN];
-        let mut c_comp_name = CString::new(alg_name)
-            .map_err(|_| Error::AlgName(alg_name.to_string()))?
-            .into_bytes_with_nul();
+        let alg_comp =
+            XfrmAlg::new(alg_name, &[]).map_err(|_| Error::AlgName(alg_name.to_string()))?;
 
-        if c_comp_name.len() > XFRM_ALG_NAME_LEN {
-            c_comp_name.truncate(XFRM_ALG_NAME_LEN);
-            c_comp_name[XFRM_ALG_NAME_LEN - 1] = 0;
-        }
-        comp_name[0..c_comp_name.len()].copy_from_slice(c_comp_name.as_slice());
-
-        let alg_comp = Alg {
-            alg_name: comp_name,
-            alg_key_len: 0,
-            alg_key: Default::default(),
-        };
-
-        self.message.nlas.push(XfrmAttrs::CompressionAlg(alg_comp));
+        self.message
+            .attributes
+            .push(XfrmAttribute::CompressionAlg(alg_comp));
         Ok(self)
     }
 
-    pub fn encryption(mut self, alg_name: &str, key: &Vec<u8>) -> Result<Self, Error> {
-        let mut enc_name: [u8; XFRM_ALG_NAME_LEN] = [0; XFRM_ALG_NAME_LEN];
-        let mut c_enc_name = CString::new(alg_name)
-            .map_err(|_| Error::AlgName(alg_name.to_string()))?
-            .into_bytes_with_nul();
+    pub fn encryption(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
+        let alg_enc =
+            XfrmAlg::new(alg_name, key).map_err(|_| Error::AlgName(alg_name.to_string()))?;
 
-        if c_enc_name.len() > XFRM_ALG_NAME_LEN {
-            c_enc_name.truncate(XFRM_ALG_NAME_LEN);
-            c_enc_name[XFRM_ALG_NAME_LEN - 1] = 0;
-        }
-        enc_name[0..c_enc_name.len()].copy_from_slice(c_enc_name.as_slice());
-
-        let alg_enc = Alg {
-            alg_name: enc_name,
-            alg_key_len: (key.len() * 8) as u32,
-            alg_key: key.clone(),
-        };
-
-        self.message.nlas.push(XfrmAttrs::EncryptionAlg(alg_enc));
+        self.message
+            .attributes
+            .push(XfrmAttribute::EncryptionAlg(alg_enc));
         Ok(self)
     }
 
@@ -145,35 +94,20 @@ impl StateModifyRequest {
     pub fn encryption_aead(
         mut self,
         alg_name: &str,
-        key: &Vec<u8>,
+        key: &[u8],
         icv_len: u32,
     ) -> Result<Self, Error> {
-        let mut enc_name: [u8; XFRM_ALG_AEAD_NAME_LEN] = [0; XFRM_ALG_AEAD_NAME_LEN];
-        let mut c_enc_name = CString::new(alg_name)
-            .map_err(|_| Error::AlgName(alg_name.to_string()))?
-            .into_bytes_with_nul();
-
-        if c_enc_name.len() > XFRM_ALG_AEAD_NAME_LEN {
-            c_enc_name.truncate(XFRM_ALG_AEAD_NAME_LEN);
-            c_enc_name[XFRM_ALG_AEAD_NAME_LEN - 1] = 0;
-        }
-        enc_name[0..c_enc_name.len()].copy_from_slice(c_enc_name.as_slice());
-
-        let alg_enc = AlgAead {
-            alg_name: enc_name,
-            alg_key_len: (key.len() * 8) as u32,
-            alg_icv_len: icv_len,
-            alg_key: key.clone(),
-        };
+        let alg_enc = XfrmAlgAead::new(alg_name, key, icv_len)
+            .map_err(|_| Error::AlgName(alg_name.to_string()))?;
 
         self.message
-            .nlas
-            .push(XfrmAttrs::EncryptionAlgAead(alg_enc));
+            .attributes
+            .push(XfrmAttribute::EncryptionAlgAead(alg_enc));
         Ok(self)
     }
 
-    pub fn mode(mut self, mode: u8) -> Self {
-        self.message.user_sa_info.mode = mode;
+    pub fn mode(mut self, mode: impl Into<XfrmMode>) -> Self {
+        self.message.user_sa_info.mode = mode.into();
         self
     }
     pub fn reqid(mut self, reqid: u32) -> Self {
@@ -187,43 +121,46 @@ impl StateModifyRequest {
         self.message.user_sa_info.seq = seq;
         self
     }
-    pub fn flags(mut self, flags: u8) -> Self {
-        self.message.user_sa_info.flags = flags;
+    pub fn flags(mut self, flags: impl IntoBits<u8>) -> Self {
+        self.message.user_sa_info.flags = XfrmStateFlags::from_bits_retain(flags.into_bits());
         self
     }
-    pub fn extra_flags(mut self, flags: u32) -> Self {
-        self.message.nlas.push(XfrmAttrs::ExtraFlags(flags));
+    pub fn extra_flags(mut self, flags: impl IntoBits<u32>) -> Self {
+        self.message.attributes.push(XfrmAttribute::SaExtraFlags(
+            XfrmSaExtraFlags::from_bits_retain(flags.into_bits()),
+        ));
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Self {
-        let mut sc = SecurityCtx::default();
-
-        sc.context(secctx);
-        self.message.nlas.push(XfrmAttrs::SecurityContext(sc));
+        self.message
+            .attributes
+            .push(XfrmAttribute::SecurityContext(security_context(secctx)));
         self
     }
     pub fn ifid(mut self, ifid: u32) -> Self {
-        self.message.nlas.push(XfrmAttrs::IfId(ifid));
+        self.message.attributes.push(XfrmAttribute::IfId(ifid));
         self
     }
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::Mark(Mark { value: mark, mask }));
+            .attributes
+            .push(XfrmAttribute::Mark(XfrmMark::new(mark, mask)));
         self
     }
     pub fn output_mark(mut self, mark: u32, mask: u32) -> Self {
         if mark > 0 {
-            self.message.nlas.push(XfrmAttrs::MarkVal(mark));
+            self.message.attributes.push(XfrmAttribute::SetMark(mark));
         }
         if mask > 0 {
-            self.message.nlas.push(XfrmAttrs::MarkMask(mask));
+            self.message
+                .attributes
+                .push(XfrmAttribute::SetMarkMask(mask));
         }
         self
     }
     // Traffic Flow Confidentiality padding
     pub fn tfc_pad_length(mut self, len: u32) -> Self {
-        self.message.nlas.push(XfrmAttrs::TfcPadding(len));
+        self.message.attributes.push(XfrmAttribute::TfcPadding(len));
         self
     }
 
@@ -236,29 +173,29 @@ impl StateModifyRequest {
         offload_seq_hi: u32,
     ) -> Self {
         if (size > u32::BITS)
-            || (self.message.user_sa_info.flags & XFRM_STATE_ESN) == XFRM_STATE_ESN
+            || self
+                .message
+                .user_sa_info
+                .flags
+                .contains(XfrmStateFlags::Esn)
         {
-            let bmp_len: u32 = (size + u32::BITS - 1) / u32::BITS;
-            let replay_esn = ReplayEsn {
-                bmp_len,
-                oseq: offload_seq,
-                seq,
-                oseq_hi: offload_seq_hi,
-                seq_hi,
-                replay_window: size,
-                bmp: Vec::default(),
-            };
+            let mut replay_esn = XfrmReplayEsn::default();
+            replay_esn.bmp_len = size.div_ceil(u32::BITS);
+            replay_esn.oseq = offload_seq;
+            replay_esn.seq = seq;
+            replay_esn.oseq_hi = offload_seq_hi;
+            replay_esn.seq_hi = seq_hi;
+            replay_esn.replay_window = size;
+            replay_esn.bmp = Vec::default();
             self.message
-                .nlas
-                .push(XfrmAttrs::ReplayStateEsn(replay_esn));
+                .attributes
+                .push(XfrmAttribute::ReplayEsnValue(replay_esn));
         } else {
             if seq != 0 || offload_seq != 0 {
-                let replay = Replay {
-                    seq,
-                    oseq: offload_seq,
-                    bitmap: 0,
-                };
-                self.message.nlas.push(XfrmAttrs::ReplayState(replay));
+                let replay = XfrmReplay::new(offload_seq, seq, 0);
+                self.message
+                    .attributes
+                    .push(XfrmAttribute::ReplayValue(replay));
             }
             self.message.user_sa_info.replay_window = size as u8;
         }
@@ -304,18 +241,16 @@ impl StateModifyRequest {
         dst_addr: IpAddr,
         dst_prefix_len: u8,
     ) -> Self {
-        self.message
+        self.message.user_sa_info.selector = self
+            .message
             .user_sa_info
             .selector
-            .source_prefix(&src_addr, src_prefix_len);
-        self.message
-            .user_sa_info
-            .selector
-            .destination_prefix(&dst_addr, dst_prefix_len);
+            .with_source_prefix(src_addr, src_prefix_len)
+            .with_destination_prefix(dst_addr, dst_prefix_len);
         self
     }
-    pub fn selector_protocol(mut self, proto: u8) -> Self {
-        self.message.user_sa_info.selector.proto = proto;
+    pub fn selector_protocol(mut self, proto: impl Into<XfrmIpProtocol>) -> Self {
+        self.message.user_sa_info.selector.protocol = proto.into();
         self
     }
     pub fn selector_protocol_src_port(mut self, port: u16) -> Self {
@@ -352,40 +287,35 @@ impl StateModifyRequest {
 
     pub fn encapsulation(
         mut self,
-        encap_type: u16,
+        encap_type: impl Into<XfrmEncapType>,
         src_port: u16,
         dst_port: u16,
         outside_addr: IpAddr,
     ) -> Self {
-        let encap_tmpl = EncapTmpl {
-            encap_type,
-            encap_sport: src_port,
-            encap_dport: dst_port,
-            encap_oa: Address::from_ip(&outside_addr),
-        };
+        let encap_tmpl = XfrmEncapTmpl::new(encap_type.into(), src_port, dst_port, outside_addr);
 
         self.message
-            .nlas
-            .push(XfrmAttrs::EncapsulationTemplate(encap_tmpl));
+            .attributes
+            .push(XfrmAttribute::EncapsulationTemplate(encap_tmpl));
         self
     }
 
     // only used for routing protocols (xfrm proto route2 & hao)
     pub fn care_of_address(mut self, co_addr: IpAddr) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::CareOfAddr(Address::from_ip(&co_addr)));
+            .attributes
+            .push(XfrmAttribute::CareOfAddress(XfrmAddress::from(co_addr)));
         self
     }
 
-    // flags can be XFRM_OFFLOAD_IPV6 or XFRM_OFFLOAD_INBOUND
-    pub fn offload_device(mut self, id: u32, flags: u8) -> Self {
+    // flags can be XfrmOffloadFlags::Ipv6 or XfrmOffloadFlags::Inbound
+    pub fn offload_device(mut self, id: u32, flags: impl IntoBits<u8>) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::OffloadDevice(UserOffloadDev {
-                ifindex: id as i32,
-                flags,
-            }));
+            .attributes
+            .push(XfrmAttribute::OffloadDevice(XfrmUserOffloadDev::new(
+                id as i32,
+                XfrmOffloadFlags::from_bits_retain(flags.into_bits()),
+            )));
         self
     }
 
@@ -400,7 +330,7 @@ impl StateModifyRequest {
         let mut req = if update {
             NetlinkMessage::from(XfrmMessage::UpdateSa(message))
         } else {
-            NetlinkMessage::from(XfrmMessage::AddSa(message))
+            NetlinkMessage::from(XfrmMessage::NewSa(message))
         };
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
 
@@ -423,7 +353,7 @@ impl StateModifyRequest {
         let mut req = if update {
             NetlinkMessage::from(XfrmMessage::UpdateSa(message))
         } else {
-            NetlinkMessage::from(XfrmMessage::AddSa(message))
+            NetlinkMessage::from(XfrmMessage::NewSa(message))
         };
         req.header.flags = NLM_F_REQUEST;
 
@@ -433,7 +363,7 @@ impl StateModifyRequest {
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut ModifyMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmStateModifyMessage {
         &mut self.message
     }
 }

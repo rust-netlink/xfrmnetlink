@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_xfrm::UserTemplate;
+use netlink_packet_xfrm::XfrmUserTemplate;
 use std::env;
 use xfrmnetlink::{new_connection, Error, Handle};
 
@@ -119,14 +119,14 @@ async fn add_upd_policy(handle: Handle, ca: &PolicyAddUpdCliArgs) -> Result<(), 
 
     let mut tmpls = ca.templates.iter();
     while let Some(tmpl) = tmpls.next() {
-        let mut ut = UserTemplate::default();
-        ut.source(&tmpl.src_addr.addr());
-        ut.destination(&tmpl.dst_addr.addr());
-        ut.protocol(tmpl.proto);
-        ut.mode(tmpl.mode);
-        ut.spi(tmpl.spi);
-        ut.optional(tmpl.optional);
-        ut.reqid(tmpl.reqid);
+        let ut = XfrmUserTemplate::default()
+            .with_source(tmpl.src_addr.addr())
+            .with_destination(tmpl.dst_addr.addr())
+            .with_protocol(tmpl.proto)
+            .with_mode(tmpl.mode)
+            .with_spi(tmpl.spi)
+            .with_optional(tmpl.optional)
+            .with_reqid(tmpl.reqid);
 
         req = req.add_template(ut);
     }

@@ -10,44 +10,57 @@ use std::net::IpAddr;
 use crate::{try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    state::{AllocSpiMessage, ModifyMessage},
-    Mark, XfrmAttrs, XfrmMessage,
+    XfrmAllocSpiMessage, XfrmAttribute, XfrmMark, XfrmMessage, XfrmMode, XfrmStateModifyMessage,
+    XfrmStateProtocol,
 };
 
 /// A request to allocate a SPI for an xfrm state. This is equivalent to the `ip xfrm state allocspi` command.
 #[non_exhaustive]
 pub struct StateAllocSpiRequest {
     handle: Handle,
-    message: AllocSpiMessage,
+    message: XfrmAllocSpiMessage,
 }
 
 impl StateAllocSpiRequest {
     pub(crate) fn new(handle: Handle, src_addr: IpAddr, dst_addr: IpAddr) -> Self {
-        let mut message = AllocSpiMessage::default();
+        let mut message = XfrmAllocSpiMessage::default();
 
-        message.spi_info.info.source(&src_addr);
-        message.spi_info.info.destination(&dst_addr);
+        message.spi_info.info = message
+            .spi_info
+            .info
+            .with_source(src_addr)
+            .with_destination(dst_addr);
         message.spi_info.info.id.spi = 0;
 
         StateAllocSpiRequest { handle, message }
     }
 
-    pub fn protocol(mut self, protocol: u8) -> Self {
-        self.message.spi_info.protocol(protocol);
+    pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Self {
+        let protocol = protocol.into();
+        self.message.spi_info.info.id.protocol = protocol;
+        // IPPROTO_COMP spi is 16-bit
+        if protocol == XfrmStateProtocol::Comp && self.message.spi_info.max > 0xffff {
+            self.message.spi_info.max = 0xffff;
+        }
         self
     }
     pub fn spi_range(mut self, spi_min: u32, spi_max: u32) -> Self {
-        self.message.spi_info.spi_range(spi_min, spi_max);
+        self.message.spi_info.min = spi_min;
+        if self.message.spi_info.info.id.protocol == XfrmStateProtocol::Comp && spi_max > 0xffff {
+            self.message.spi_info.max = 0xffff;
+        } else {
+            self.message.spi_info.max = spi_max;
+        }
         self
     }
-    pub fn mode(mut self, mode: u8) -> Self {
-        self.message.spi_info.info.mode = mode;
+    pub fn mode(mut self, mode: impl Into<XfrmMode>) -> Self {
+        self.message.spi_info.info.mode = mode.into();
         self
     }
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::Mark(Mark { value: mark, mask }));
+            .attributes
+            .push(XfrmAttribute::Mark(XfrmMark::new(mark, mask)));
         self
     }
     pub fn reqid(mut self, reqid: u32) -> Self {
@@ -61,12 +74,12 @@ impl StateAllocSpiRequest {
     }
     // Not in iproute2, but kernel allows it
     pub fn ifid(mut self, ifid: u32) -> Self {
-        self.message.nlas.push(XfrmAttrs::IfId(ifid));
+        self.message.attributes.push(XfrmAttribute::IfId(ifid));
         self
     }
 
     /// Execute the request
-    pub fn execute(self) -> impl TryStream<Ok = ModifyMessage, Error = Error> {
+    pub fn execute(self) -> impl TryStream<Ok = XfrmStateModifyMessage, Error = Error> {
         let StateAllocSpiRequest {
             mut handle,
             message,
@@ -75,17 +88,17 @@ impl StateAllocSpiRequest {
         let mut req = NetlinkMessage::from(XfrmMessage::AllocSpi(message));
         req.header.flags = NLM_F_REQUEST;
 
-        // A successful alloc spi request returns with an Add/ModifyMessage response.
+        // A successful alloc spi request returns with a NewSa response.
         match handle.request(req) {
             Ok(response) => {
-                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::AddSa))))
+                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::NewSa))))
             }
-            Err(e) => Either::Right(future::err::<ModifyMessage, Error>(e).into_stream()),
+            Err(e) => Either::Right(future::err::<XfrmStateModifyMessage, Error>(e).into_stream()),
         }
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut AllocSpiMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmAllocSpiMessage {
         &mut self.message
     }
 }

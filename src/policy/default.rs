@@ -3,24 +3,24 @@
 use crate::{try_nl, try_xfrmnl, Error, Handle};
 use futures::stream::StreamExt;
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
-use netlink_packet_xfrm::{policy::DefaultMessage, XfrmMessage};
+use netlink_packet_xfrm::{XfrmMessage, XfrmPolicyDefaultAction, XfrmPolicyDefaultMessage};
 
 /// A request to get the default xfrm action for input, output, forward policies. This is equivalent to the `ip xfrm policy getdefault` command.
 #[non_exhaustive]
 pub struct PolicyGetDefaultRequest {
     handle: Handle,
-    message: DefaultMessage,
+    message: XfrmPolicyDefaultMessage,
 }
 
 impl PolicyGetDefaultRequest {
     pub(crate) fn new(handle: Handle) -> Self {
-        let message = DefaultMessage::default();
+        let message = XfrmPolicyDefaultMessage::default();
 
         PolicyGetDefaultRequest { handle, message }
     }
 
     /// Execute the request
-    pub async fn execute(self) -> Result<DefaultMessage, Error> {
+    pub async fn execute(self) -> Result<XfrmPolicyDefaultMessage, Error> {
         let PolicyGetDefaultRequest {
             mut handle,
             message,
@@ -39,7 +39,7 @@ impl PolicyGetDefaultRequest {
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut DefaultMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmPolicyDefaultMessage {
         &mut self.message
     }
 }
@@ -48,16 +48,21 @@ impl PolicyGetDefaultRequest {
 #[non_exhaustive]
 pub struct PolicySetDefaultRequest {
     handle: Handle,
-    message: DefaultMessage,
+    message: XfrmPolicyDefaultMessage,
 }
 
 impl PolicySetDefaultRequest {
-    pub(crate) fn new(handle: Handle, in_act: u8, fwd_act: u8, out_act: u8) -> Self {
-        let mut message = DefaultMessage::default();
+    pub(crate) fn new(
+        handle: Handle,
+        in_act: impl Into<XfrmPolicyDefaultAction>,
+        fwd_act: impl Into<XfrmPolicyDefaultAction>,
+        out_act: impl Into<XfrmPolicyDefaultAction>,
+    ) -> Self {
+        let mut message = XfrmPolicyDefaultMessage::default();
 
-        message.user_policy.input = in_act;
-        message.user_policy.forward = fwd_act;
-        message.user_policy.output = out_act;
+        message.user_policy.input = in_act.into();
+        message.user_policy.forward = fwd_act.into();
+        message.user_policy.output = out_act.into();
 
         PolicySetDefaultRequest { handle, message }
     }
@@ -96,7 +101,7 @@ impl PolicySetDefaultRequest {
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut DefaultMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmPolicyDefaultMessage {
         &mut self.message
     }
 }

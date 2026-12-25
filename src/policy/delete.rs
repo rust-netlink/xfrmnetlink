@@ -3,17 +3,18 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{try_nl, Error, Handle};
+use crate::{security_context, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    policy::DelGetMessage, Mark, SecurityCtx, UserPolicyType, XfrmAttrs, XfrmMessage,
+    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyDelGetMessage,
+    XfrmPolicyDirection, XfrmPolicyType, XfrmSelector, XfrmUserPolicyType,
 };
 
 /// A request to delete xfrm policies. This is equivalent to the `ip xfrm policy delete` command.
 #[non_exhaustive]
 pub struct PolicyDeleteRequest {
     handle: Handle,
-    message: DelGetMessage,
+    message: XfrmPolicyDelGetMessage,
 }
 
 impl PolicyDeleteRequest {
@@ -24,47 +25,40 @@ impl PolicyDeleteRequest {
         dst_addr: IpAddr,
         dst_prefix_len: u8,
     ) -> Self {
-        let mut message = DelGetMessage::default();
+        let mut message = XfrmPolicyDelGetMessage::default();
 
-        message
-            .user_policy_id
-            .selector
-            .source_prefix(&src_addr, src_prefix_len);
-        message
-            .user_policy_id
-            .selector
-            .destination_prefix(&dst_addr, dst_prefix_len);
+        message.user_policy_id.selector = XfrmSelector::default()
+            .with_source_prefix(src_addr, src_prefix_len)
+            .with_destination_prefix(dst_addr, dst_prefix_len);
 
         PolicyDeleteRequest { handle, message }
     }
 
     pub(crate) fn new_index(handle: Handle, index: u32) -> Self {
-        let mut message = DelGetMessage::default();
+        let mut message = XfrmPolicyDelGetMessage::default();
 
         message.user_policy_id.index = index;
 
         PolicyDeleteRequest { handle, message }
     }
 
-    pub fn direction(mut self, direction: u8) -> Self {
-        self.message.user_policy_id.direction = direction;
+    pub fn direction(mut self, direction: impl Into<XfrmPolicyDirection>) -> Self {
+        self.message.user_policy_id.direction = direction.into();
         self
     }
 
-    pub fn ptype(mut self, ptype: u8) -> Self {
+    pub fn ptype(mut self, ptype: impl Into<XfrmPolicyType>) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::PolicyType(UserPolicyType {
-                ptype,
-                ..Default::default()
-            }));
+            .attributes
+            .push(XfrmAttribute::PolicyType(XfrmUserPolicyType::new(
+                ptype.into(),
+            )));
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Self {
-        let mut sc = SecurityCtx::default();
-
-        sc.context(secctx);
-        self.message.nlas.push(XfrmAttrs::SecurityContext(sc));
+        self.message
+            .attributes
+            .push(XfrmAttribute::SecurityContext(security_context(secctx)));
         self
     }
 
@@ -81,18 +75,18 @@ impl PolicyDeleteRequest {
         self
     }
     pub fn ifid(mut self, ifid: u32) -> Self {
-        self.message.nlas.push(XfrmAttrs::IfId(ifid));
+        self.message.attributes.push(XfrmAttribute::IfId(ifid));
         self
     }
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::Mark(Mark { value: mark, mask }));
+            .attributes
+            .push(XfrmAttribute::Mark(XfrmMark::new(mark, mask)));
         self
     }
 
-    pub fn selector_protocol(mut self, proto: u8) -> Self {
-        self.message.user_policy_id.selector.proto = proto;
+    pub fn selector_protocol(mut self, proto: impl Into<XfrmIpProtocol>) -> Self {
+        self.message.user_policy_id.selector.protocol = proto.into();
         self
     }
     pub fn selector_protocol_src_port(mut self, port: u16) -> Self {
@@ -134,7 +128,7 @@ impl PolicyDeleteRequest {
             message,
         } = self;
 
-        let mut req = NetlinkMessage::from(XfrmMessage::DeletePolicy(message));
+        let mut req = NetlinkMessage::from(XfrmMessage::DelPolicy(message));
         req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
 
         let mut response = handle.request(req)?;
@@ -152,7 +146,7 @@ impl PolicyDeleteRequest {
             message,
         } = self;
 
-        let mut req = NetlinkMessage::from(XfrmMessage::DeletePolicy(message));
+        let mut req = NetlinkMessage::from(XfrmMessage::DelPolicy(message));
         req.header.flags = NLM_F_REQUEST;
 
         let mut _response = handle.request(req)?;
@@ -161,7 +155,7 @@ impl PolicyDeleteRequest {
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut DelGetMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmPolicyDelGetMessage {
         &mut self.message
     }
 }

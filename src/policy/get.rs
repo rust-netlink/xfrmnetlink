@@ -8,18 +8,19 @@ use futures::{
 };
 use std::net::IpAddr;
 
-use crate::{try_xfrmnl, Error, Handle};
+use crate::{security_context, try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_DUMP, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    policy::{DelGetMessage, ModifyMessage},
-    Mark, SecurityCtx, UserPolicyType, XfrmAttrs, XfrmMessage,
+    XfrmAttribute, XfrmGetDumpMessage, XfrmIpProtocol, XfrmMark, XfrmMessage,
+    XfrmPolicyDelGetMessage, XfrmPolicyDirection, XfrmPolicyModifyMessage, XfrmPolicyType,
+    XfrmSelector, XfrmUserPolicyType,
 };
 
 /// A request to get xfrm policies. This is equivalent to the `ip xfrm policy get` command.
 #[non_exhaustive]
 pub struct PolicyGetRequest {
     handle: Handle,
-    message: DelGetMessage,
+    message: XfrmPolicyDelGetMessage,
     dump: bool,
 }
 
@@ -31,16 +32,11 @@ impl PolicyGetRequest {
         dst_addr: IpAddr,
         dst_prefix_len: u8,
     ) -> Self {
-        let mut message = DelGetMessage::default();
+        let mut message = XfrmPolicyDelGetMessage::default();
 
-        message
-            .user_policy_id
-            .selector
-            .source_prefix(&src_addr, src_prefix_len);
-        message
-            .user_policy_id
-            .selector
-            .destination_prefix(&dst_addr, dst_prefix_len);
+        message.user_policy_id.selector = XfrmSelector::default()
+            .with_source_prefix(src_addr, src_prefix_len)
+            .with_destination_prefix(dst_addr, dst_prefix_len);
 
         PolicyGetRequest {
             handle,
@@ -50,7 +46,7 @@ impl PolicyGetRequest {
     }
 
     pub(crate) fn new_index(handle: Handle, index: u32) -> Self {
-        let mut message = DelGetMessage::default();
+        let mut message = XfrmPolicyDelGetMessage::default();
 
         message.user_policy_id.index = index;
 
@@ -62,7 +58,7 @@ impl PolicyGetRequest {
     }
 
     pub(crate) fn new_dump(handle: Handle) -> Self {
-        let message = DelGetMessage::default();
+        let message = XfrmPolicyDelGetMessage::default();
 
         PolicyGetRequest {
             handle,
@@ -71,25 +67,23 @@ impl PolicyGetRequest {
         }
     }
 
-    pub fn direction(mut self, direction: u8) -> Self {
-        self.message.user_policy_id.direction = direction;
+    pub fn direction(mut self, direction: impl Into<XfrmPolicyDirection>) -> Self {
+        self.message.user_policy_id.direction = direction.into();
         self
     }
 
-    pub fn ptype(mut self, ptype: u8) -> Self {
+    pub fn ptype(mut self, ptype: impl Into<XfrmPolicyType>) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::PolicyType(UserPolicyType {
-                ptype,
-                ..Default::default()
-            }));
+            .attributes
+            .push(XfrmAttribute::PolicyType(XfrmUserPolicyType::new(
+                ptype.into(),
+            )));
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Self {
-        let mut sc = SecurityCtx::default();
-
-        sc.context(secctx);
-        self.message.nlas.push(XfrmAttrs::SecurityContext(sc));
+        self.message
+            .attributes
+            .push(XfrmAttribute::SecurityContext(security_context(secctx)));
         self
     }
 
@@ -106,18 +100,18 @@ impl PolicyGetRequest {
         self
     }
     pub fn ifid(mut self, ifid: u32) -> Self {
-        self.message.nlas.push(XfrmAttrs::IfId(ifid));
+        self.message.attributes.push(XfrmAttribute::IfId(ifid));
         self
     }
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::Mark(Mark { value: mark, mask }));
+            .attributes
+            .push(XfrmAttribute::Mark(XfrmMark::new(mark, mask)));
         self
     }
 
-    pub fn selector_protocol(mut self, proto: u8) -> Self {
-        self.message.user_policy_id.selector.proto = proto;
+    pub fn selector_protocol(mut self, proto: impl Into<XfrmIpProtocol>) -> Self {
+        self.message.user_policy_id.selector.protocol = proto.into();
         self
     }
     pub fn selector_protocol_src_port(mut self, port: u16) -> Self {
@@ -153,14 +147,18 @@ impl PolicyGetRequest {
     }
 
     /// Execute the request
-    pub fn execute(self) -> impl TryStream<Ok = ModifyMessage, Error = Error> {
+    pub fn execute(self) -> impl TryStream<Ok = XfrmPolicyModifyMessage, Error = Error> {
         let PolicyGetRequest {
             mut handle,
             message,
             dump,
         } = self;
 
-        let mut req = NetlinkMessage::from(XfrmMessage::GetPolicy(message));
+        let mut req = if dump {
+            NetlinkMessage::from(XfrmMessage::GetDumpPolicy(XfrmGetDumpMessage::default()))
+        } else {
+            NetlinkMessage::from(XfrmMessage::GetPolicy(message))
+        };
 
         if dump {
             req.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
@@ -168,17 +166,17 @@ impl PolicyGetRequest {
             req.header.flags = NLM_F_REQUEST;
         }
 
-        // A successful policy Get request returns with an Add/ModifyMessage response.
+        // A successful policy Get request returns with a NewPolicy response.
         match handle.request(req) {
             Ok(response) => {
-                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::AddPolicy))))
+                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::NewPolicy))))
             }
-            Err(e) => Either::Right(future::err::<ModifyMessage, Error>(e).into_stream()),
+            Err(e) => Either::Right(future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream()),
         }
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut DelGetMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmPolicyDelGetMessage {
         &mut self.message
     }
 }

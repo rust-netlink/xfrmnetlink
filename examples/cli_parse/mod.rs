@@ -6,7 +6,11 @@ use std::str::FromStr;
 
 use hex;
 use ipnet::IpNet;
-use netlink_packet_xfrm::constants::*;
+use netlink_packet_xfrm::{
+    IpProtocol, XfrmEncapType, XfrmMode, XfrmOffloadFlags, XfrmPolicyAction,
+    XfrmPolicyDefaultAction, XfrmPolicyDirection, XfrmPolicyFlags, XfrmPolicyType,
+    XfrmSaExtraFlags, XfrmStateFilterProtocol, XfrmStateFlags, XfrmStateProtocol,
+};
 use thiserror::Error;
 
 #[derive(Clone, Eq, PartialEq, Debug, Error)]
@@ -36,11 +40,11 @@ pub struct PolicyAddUpdCliArgs {
     pub src_addr: IpNet,
     pub dst_addr: IpNet,
     pub dev_id: Option<u32>,
-    pub direction: u8,
-    pub action: u8,
-    pub ptype: Option<u8>,
+    pub direction: XfrmPolicyDirection,
+    pub action: XfrmPolicyAction,
+    pub ptype: Option<XfrmPolicyType>,
     pub secctx: Option<Vec<u8>>,
-    pub proto_num: Option<u8>,
+    pub proto_num: Option<IpProtocol>,
     pub proto_src_port: Option<u16>,
     pub proto_dst_port: Option<u16>,
     pub proto_type: Option<u8>,
@@ -49,7 +53,7 @@ pub struct PolicyAddUpdCliArgs {
     pub index: Option<u32>,
     pub priority: Option<u32>,
     pub ifid: Option<u32>,
-    pub flags: Option<u8>,
+    pub flags: Option<XfrmPolicyFlags>,
     pub mark_and_mask: Option<(u32, u32)>,
     pub time_limits: Option<(u64, u64)>,
     pub time_use_limits: Option<(u64, u64)>,
@@ -62,16 +66,16 @@ pub struct PolicyAddUpdCliArgs {
 pub struct PolicyTmplArgs {
     pub src_addr: IpNet,
     pub dst_addr: IpNet,
-    pub proto: u8,
+    pub proto: XfrmStateProtocol,
     pub spi: u32,
-    pub mode: u8,
+    pub mode: XfrmMode,
     pub reqid: u32,
     pub optional: bool,
 }
 
 #[derive(Debug, Default)]
 pub struct PolicyProtoArgs {
-    pub proto_num: Option<u8>,
+    pub proto_num: Option<IpProtocol>,
     pub proto_src_port: Option<u16>,
     pub proto_dst_port: Option<u16>,
     pub proto_type: Option<u8>,
@@ -153,7 +157,7 @@ fn parse_ipnet_arg(ip: &String) -> Result<IpNet, CliError> {
 fn parse_proto_arg<'a>(
     it: &mut Peekable<impl Iterator<Item = (usize, &'a String)>>,
 ) -> PolicyProtoArgs {
-    let mut proto_num: Option<u8> = None;
+    let mut proto_num: Option<IpProtocol> = None;
     let mut proto_src_port: Option<u16> = None;
     let mut proto_dst_port: Option<u16> = None;
     let mut proto_type: Option<u8> = None;
@@ -162,24 +166,27 @@ fn parse_proto_arg<'a>(
 
     if let Some((_p, proto)) = it.next() {
         match proto.as_str() {
-            "tcp" => proto_num = Some(IPPROTO_TCP),
-            "udp" => proto_num = Some(IPPROTO_UDP),
-            "sctp" => proto_num = Some(IPPROTO_SCTP),
-            "dccp" => proto_num = Some(IPPROTO_DCCP),
-            "icmp" => proto_num = Some(IPPROTO_ICMP),
-            "ipv6-icmp" => proto_num = Some(IPPROTO_ICMPV6),
-            "mobility-header" => proto_num = Some(IPPROTO_MH),
-            "gre" => proto_num = Some(IPPROTO_GRE),
+            "tcp" => proto_num = Some(IpProtocol::Tcp),
+            "udp" => proto_num = Some(IpProtocol::Udp),
+            "sctp" => proto_num = Some(IpProtocol::Sctp),
+            "dccp" => proto_num = Some(IpProtocol::Dccp),
+            "icmp" => proto_num = Some(IpProtocol::Icmp),
+            "ipv6-icmp" => proto_num = Some(IpProtocol::Other(libc::IPPROTO_ICMPV6)),
+            "mobility-header" => proto_num = Some(IpProtocol::Other(libc::IPPROTO_MH)),
+            "gre" => proto_num = Some(IpProtocol::Gre),
             _ => {
                 // Try converting as a regular number
                 if let Ok(pn) = proto.parse::<u8>() {
-                    proto_num = Some(pn);
+                    proto_num = Some(pn.into());
                 }
             }
         }
 
         match proto_num {
-            Some(IPPROTO_TCP) | Some(IPPROTO_UDP) | Some(IPPROTO_SCTP) | Some(IPPROTO_DCCP) => {
+            Some(IpProtocol::Tcp)
+            | Some(IpProtocol::Udp)
+            | Some(IpProtocol::Sctp)
+            | Some(IpProtocol::Dccp) => {
                 // parse ports (16-bit values)
                 while let Some((_p, port)) = it.peek() {
                     match port.as_str() {
@@ -204,7 +211,9 @@ fn parse_proto_arg<'a>(
                 }
             }
 
-            Some(IPPROTO_ICMP) | Some(IPPROTO_ICMPV6) | Some(IPPROTO_MH) => {
+            Some(IpProtocol::Icmp)
+            | Some(IpProtocol::Other(libc::IPPROTO_ICMPV6))
+            | Some(IpProtocol::Other(libc::IPPROTO_MH)) => {
                 // parse type and code (8-bit values)
                 while let Some((_p, tc)) = it.peek() {
                     match tc.as_str() {
@@ -229,7 +238,7 @@ fn parse_proto_arg<'a>(
                 }
             }
 
-            Some(IPPROTO_GRE) => {
+            Some(IpProtocol::Gre) => {
                 // parse key from either a dotted quad IPv4 form, or a regular u32
                 while let Some((_p, k)) = it.peek() {
                     match k.as_str() {
@@ -281,15 +290,15 @@ pub(crate) fn policy_add_upd_parse_args(
     let mut src_addr: IpNet = IpNet::default();
     let mut dst_addr: IpNet = IpNet::default();
     let mut dev_id: Option<u32> = None;
-    let mut direction: Option<u8> = None;
-    let mut action: u8 = XFRM_POLICY_ALLOW;
-    let mut ptype: Option<u8> = None;
+    let mut direction: Option<XfrmPolicyDirection> = None;
+    let mut action: XfrmPolicyAction = XfrmPolicyAction::Allow;
+    let mut ptype: Option<XfrmPolicyType> = None;
     let mut secctx: Option<Vec<u8>> = None;
     let mut proto_args: PolicyProtoArgs = Default::default();
     let mut index: Option<u32> = None;
     let mut priority: Option<u32> = None;
     let mut ifid: Option<u32> = None;
-    let mut flags: Option<u8> = None;
+    let mut flags: Option<XfrmPolicyFlags> = None;
     let mut mark_and_mask: Option<(u32, u32)> = None;
     let mut time_limits: Option<(u64, u64)> = None;
     let mut time_use_limits: Option<(u64, u64)> = None;
@@ -343,9 +352,9 @@ pub(crate) fn policy_add_upd_parse_args(
             "dir" => {
                 if let Some((_p, dir)) = it.next() {
                     match dir.as_str() {
-                        "in" => direction = Some(XFRM_POLICY_IN),
-                        "out" => direction = Some(XFRM_POLICY_OUT),
-                        "fwd" => direction = Some(XFRM_POLICY_FWD),
+                        "in" => direction = Some(XfrmPolicyDirection::In),
+                        "out" => direction = Some(XfrmPolicyDirection::Out),
+                        "fwd" => direction = Some(XfrmPolicyDirection::Forward),
                         _ => (),
                     }
                 }
@@ -353,8 +362,8 @@ pub(crate) fn policy_add_upd_parse_args(
             "action" => {
                 if let Some((_p, act)) = it.next() {
                     match act.as_str() {
-                        "allow" => action = XFRM_POLICY_ALLOW,
-                        "block" => action = XFRM_POLICY_BLOCK,
+                        "allow" => action = XfrmPolicyAction::Allow,
+                        "block" => action = XfrmPolicyAction::Block,
                         _ => (),
                     }
                 }
@@ -362,8 +371,8 @@ pub(crate) fn policy_add_upd_parse_args(
             "ptype" => {
                 if let Some((_p, pt)) = it.next() {
                     match pt.as_str() {
-                        "main" => ptype = Some(XFRM_POLICY_TYPE_MAIN),
-                        "sub" => ptype = Some(XFRM_POLICY_TYPE_SUB),
+                        "main" => ptype = Some(XfrmPolicyType::Main),
+                        "sub" => ptype = Some(XfrmPolicyType::Sub),
                         _ => (),
                     }
                 }
@@ -414,17 +423,17 @@ pub(crate) fn policy_add_upd_parse_args(
                         "localok" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_POLICY_LOCALOK);
+                                flags = Some(flag | XfrmPolicyFlags::LocalOk);
                             } else {
-                                flags = Some(XFRM_POLICY_LOCALOK);
+                                flags = Some(XfrmPolicyFlags::LocalOk);
                             }
                         }
                         "icmp" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_POLICY_ICMP);
+                                flags = Some(flag | XfrmPolicyFlags::Icmp);
                             } else {
-                                flags = Some(XFRM_POLICY_ICMP);
+                                flags = Some(XfrmPolicyFlags::Icmp);
                             }
                         }
                         _ => {
@@ -434,7 +443,7 @@ pub(crate) fn policy_add_upd_parse_args(
                                     // value, but any subsequent "flag" args with known flags
                                     // "localok", "icmp", will be OR'd with this value.
                                     it.next();
-                                    flags = Some(flag);
+                                    flags = Some(XfrmPolicyFlags::from_bits_retain(flag));
                                 }
                             }
                             break;
@@ -569,12 +578,14 @@ pub(crate) fn policy_add_upd_parse_args(
                             it.next();
                             if let Some((_p, proto)) = it.next() {
                                 match proto.as_str() {
-                                    "esp" => tmpl_args.proto = IPPROTO_ESP,
-                                    "ah" => tmpl_args.proto = IPPROTO_AH,
-                                    "comp" => tmpl_args.proto = IPPROTO_COMP,
-                                    "route2" => tmpl_args.proto = IPPROTO_ROUTING,
-                                    "hao" => tmpl_args.proto = IPPROTO_DSTOPTS,
-                                    "ipsec-any" => tmpl_args.proto = IPSEC_PROTO_ANY,
+                                    "esp" => tmpl_args.proto = XfrmStateProtocol::Esp,
+                                    "ah" => tmpl_args.proto = XfrmStateProtocol::Ah,
+                                    "comp" => tmpl_args.proto = XfrmStateProtocol::Comp,
+                                    "route2" => tmpl_args.proto = XfrmStateProtocol::Routing,
+                                    "hao" => {
+                                        tmpl_args.proto = XfrmStateProtocol::DestinationOptions
+                                    }
+                                    "ipsec-any" => tmpl_args.proto = XfrmStateProtocol::Other(255),
                                     _ => (),
                                 }
                             }
@@ -591,11 +602,11 @@ pub(crate) fn policy_add_upd_parse_args(
                             it.next();
                             if let Some((_p, mode)) = it.next() {
                                 match mode.as_str() {
-                                    "transport" => tmpl_args.mode = XFRM_MODE_TRANSPORT,
-                                    "tunnel" => tmpl_args.mode = XFRM_MODE_TUNNEL,
-                                    "ro" => tmpl_args.mode = XFRM_MODE_ROUTEOPTIMIZATION,
-                                    "in_trigger" => tmpl_args.mode = XFRM_MODE_IN_TRIGGER,
-                                    "beet" => tmpl_args.mode = XFRM_MODE_BEET,
+                                    "transport" => tmpl_args.mode = XfrmMode::Transport,
+                                    "tunnel" => tmpl_args.mode = XfrmMode::Tunnel,
+                                    "ro" => tmpl_args.mode = XfrmMode::RouteOptimization,
+                                    "in_trigger" => tmpl_args.mode = XfrmMode::InTrigger,
+                                    "beet" => tmpl_args.mode = XfrmMode::Beet,
                                     _ => (),
                                 }
                             }
@@ -623,7 +634,7 @@ pub(crate) fn policy_add_upd_parse_args(
                 }
 
                 //println!("{:#?}", tmpl_args);
-                if tmpl_args.proto != 0 {
+                if tmpl_args.proto != XfrmStateProtocol::Unspec {
                     templates.push(tmpl_args);
                 }
             }
@@ -670,10 +681,10 @@ pub struct PolicyDelGetCliArgs {
     pub src_addr: IpNet,
     pub dst_addr: IpNet,
     pub dev_id: Option<u32>,
-    pub direction: u8,
-    pub ptype: Option<u8>,
+    pub direction: XfrmPolicyDirection,
+    pub ptype: Option<XfrmPolicyType>,
     pub secctx: Option<Vec<u8>>,
-    pub proto_num: Option<u8>,
+    pub proto_num: Option<IpProtocol>,
     pub proto_src_port: Option<u16>,
     pub proto_dst_port: Option<u16>,
     pub proto_type: Option<u8>,
@@ -692,8 +703,8 @@ pub(crate) fn policy_del_get_parse_args(
     let mut src_addr: IpNet = IpNet::default();
     let mut dst_addr: IpNet = IpNet::default();
     let mut dev_id: Option<u32> = None;
-    let mut direction: Option<u8> = None;
-    let mut ptype: Option<u8> = None;
+    let mut direction: Option<XfrmPolicyDirection> = None;
+    let mut ptype: Option<XfrmPolicyType> = None;
     let mut secctx: Option<Vec<u8>> = None;
     let mut proto_args: PolicyProtoArgs = Default::default();
     let mut index: Option<u32> = None;
@@ -740,9 +751,9 @@ pub(crate) fn policy_del_get_parse_args(
             "dir" => {
                 if let Some((_p, dir)) = it.next() {
                     match dir.as_str() {
-                        "in" => direction = Some(XFRM_POLICY_IN),
-                        "out" => direction = Some(XFRM_POLICY_OUT),
-                        "fwd" => direction = Some(XFRM_POLICY_FWD),
+                        "in" => direction = Some(XfrmPolicyDirection::In),
+                        "out" => direction = Some(XfrmPolicyDirection::Out),
+                        "fwd" => direction = Some(XfrmPolicyDirection::Forward),
                         _ => (),
                     }
                 }
@@ -750,8 +761,8 @@ pub(crate) fn policy_del_get_parse_args(
             "ptype" => {
                 if let Some((_p, pt)) = it.next() {
                     match pt.as_str() {
-                        "main" => ptype = Some(XFRM_POLICY_TYPE_MAIN),
-                        "sub" => ptype = Some(XFRM_POLICY_TYPE_SUB),
+                        "main" => ptype = Some(XfrmPolicyType::Main),
+                        "sub" => ptype = Some(XfrmPolicyType::Sub),
                         _ => (),
                     }
                 }
@@ -832,12 +843,12 @@ pub(crate) fn policy_del_get_parse_args(
 
 #[derive(Debug)]
 pub struct PolicyFlushCliArgs {
-    pub ptype: Option<u8>,
+    pub ptype: Option<XfrmPolicyType>,
 }
 
 #[allow(dead_code)]
 pub(crate) fn policy_flush_parse_args(args: &Vec<String>) -> Result<PolicyFlushCliArgs, CliError> {
-    let mut ptype: Option<u8> = None;
+    let mut ptype: Option<XfrmPolicyType> = None;
 
     let mut it = args.iter().enumerate().peekable();
     it.next(); // skip the executable name
@@ -849,8 +860,8 @@ pub(crate) fn policy_flush_parse_args(args: &Vec<String>) -> Result<PolicyFlushC
             "ptype" => {
                 if let Some((_p, pt)) = it.next() {
                     match pt.as_str() {
-                        "main" => ptype = Some(XFRM_POLICY_TYPE_MAIN),
-                        "sub" => ptype = Some(XFRM_POLICY_TYPE_SUB),
+                        "main" => ptype = Some(XfrmPolicyType::Main),
+                        "sub" => ptype = Some(XfrmPolicyType::Sub),
                         _ => (),
                     }
                 }
@@ -929,9 +940,9 @@ pub(crate) fn policy_spd_parse_args(args: &Vec<String>) -> Result<PolicySpdCliAr
 #[derive(Debug)]
 pub struct PolicyActionCliArgs {
     pub set_action: bool,
-    pub in_action: Option<u8>,
-    pub fwd_action: Option<u8>,
-    pub out_action: Option<u8>,
+    pub in_action: Option<XfrmPolicyDefaultAction>,
+    pub fwd_action: Option<XfrmPolicyDefaultAction>,
+    pub out_action: Option<XfrmPolicyDefaultAction>,
 }
 
 #[allow(dead_code)]
@@ -939,9 +950,9 @@ pub(crate) fn policy_action_parse_args(
     args: &Vec<String>,
 ) -> Result<PolicyActionCliArgs, CliError> {
     let mut set_action: bool = false;
-    let mut in_action: Option<u8> = None;
-    let mut fwd_action: Option<u8> = None;
-    let mut out_action: Option<u8> = None;
+    let mut in_action: Option<XfrmPolicyDefaultAction> = None;
+    let mut fwd_action: Option<XfrmPolicyDefaultAction> = None;
+    let mut out_action: Option<XfrmPolicyDefaultAction> = None;
 
     let mut it = args.iter().enumerate().peekable();
     it.next(); // skip the executable name
@@ -961,8 +972,8 @@ pub(crate) fn policy_action_parse_args(
             "in" => {
                 if let Some((_p, act)) = it.next() {
                     match act.as_str() {
-                        "allow" | "accept" => in_action = Some(XFRM_USERPOLICY_ACCEPT),
-                        "block" => in_action = Some(XFRM_USERPOLICY_BLOCK),
+                        "allow" | "accept" => in_action = Some(XfrmPolicyDefaultAction::Accept),
+                        "block" => in_action = Some(XfrmPolicyDefaultAction::Block),
                         _ => (),
                     }
                 }
@@ -970,8 +981,8 @@ pub(crate) fn policy_action_parse_args(
             "fwd" => {
                 if let Some((_p, act)) = it.next() {
                     match act.as_str() {
-                        "allow" | "accept" => fwd_action = Some(XFRM_USERPOLICY_ACCEPT),
-                        "block" => fwd_action = Some(XFRM_USERPOLICY_BLOCK),
+                        "allow" | "accept" => fwd_action = Some(XfrmPolicyDefaultAction::Accept),
+                        "block" => fwd_action = Some(XfrmPolicyDefaultAction::Block),
                         _ => (),
                     }
                 }
@@ -979,8 +990,8 @@ pub(crate) fn policy_action_parse_args(
             "out" => {
                 if let Some((_p, act)) = it.next() {
                     match act.as_str() {
-                        "allow" | "accept" => out_action = Some(XFRM_USERPOLICY_ACCEPT),
-                        "block" => out_action = Some(XFRM_USERPOLICY_BLOCK),
+                        "allow" | "accept" => out_action = Some(XfrmPolicyDefaultAction::Accept),
+                        "block" => out_action = Some(XfrmPolicyDefaultAction::Block),
                         _ => (),
                     }
                 }
@@ -1003,7 +1014,7 @@ pub struct StateAddUpdCliArgs {
     pub update: bool,
     pub src_addr: IpNet,
     pub dst_addr: IpNet,
-    pub xfrm_proto: u8,
+    pub xfrm_proto: XfrmStateProtocol,
     pub spi: u32,
     pub enc_alg_name: Option<String>,
     pub enc_alg_key: Vec<u8>,
@@ -1016,7 +1027,7 @@ pub struct StateAddUpdCliArgs {
     pub aead_alg_key: Vec<u8>,
     pub aead_icv_len: u32,
     pub comp_alg_name: Option<String>,
-    pub mode: Option<u8>,
+    pub mode: Option<XfrmMode>,
     pub mark_and_mask: Option<(u32, u32)>,
     pub output_mark_and_mask: Option<(u32, u32)>,
     pub reqid: Option<u32>,
@@ -1030,26 +1041,26 @@ pub struct StateAddUpdCliArgs {
     pub selector_src_addr: Option<IpNet>,
     pub selector_dst_addr: Option<IpNet>,
     pub selector_dev_id: Option<u32>,
-    pub selector_proto_num: Option<u8>,
+    pub selector_proto_num: Option<IpProtocol>,
     pub selector_proto_src_port: Option<u16>,
     pub selector_proto_dst_port: Option<u16>,
     pub selector_proto_type: Option<u8>,
     pub selector_proto_code: Option<u8>,
     pub selector_gre_key: Option<u32>,
     pub ifid: Option<u32>,
-    pub flags: Option<u8>,
-    pub extra_flags: Option<u32>,
+    pub flags: Option<XfrmStateFlags>,
+    pub extra_flags: Option<XfrmSaExtraFlags>,
     pub time_limits: Option<(u64, u64)>,
     pub time_use_limits: Option<(u64, u64)>,
     pub byte_limits: Option<(u64, u64)>,
     pub packet_limits: Option<(u64, u64)>,
-    pub encap_type: Option<u16>,
+    pub encap_type: Option<XfrmEncapType>,
     pub encap_sport: Option<u16>,
     pub encap_dport: Option<u16>,
     pub encap_oa: Option<IpNet>,
     pub care_of_addr: Option<IpNet>,
     pub offload_dev: Option<u32>,
-    pub offload_dir: Option<u8>,
+    pub offload_dir: Option<XfrmOffloadFlags>,
     pub tfcpad: Option<u32>,
 }
 
@@ -1058,7 +1069,7 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
     let mut update: bool = false;
     let mut src_addr: IpNet = IpNet::default();
     let mut dst_addr: IpNet = IpNet::default();
-    let mut xfrm_proto: u8 = IPSEC_PROTO_ANY;
+    let mut xfrm_proto: XfrmStateProtocol = XfrmStateProtocol::Other(255);
     let mut spi: u32 = 0;
     let mut enc_alg_name: Option<String> = None;
     let mut enc_alg_key: Vec<u8> = Vec::default();
@@ -1071,7 +1082,7 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
     let mut aead_alg_key: Vec<u8> = Vec::default();
     let mut aead_icv_len: u32 = 0;
     let mut comp_alg_name: Option<String> = None;
-    let mut mode: Option<u8> = None;
+    let mut mode: Option<XfrmMode> = None;
     let mut mark_and_mask: Option<(u32, u32)> = None;
     let mut output_mark_and_mask: Option<(u32, u32)> = None;
     let mut reqid: Option<u32> = None;
@@ -1087,19 +1098,19 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
     let mut selector_dev_id: Option<u32> = None;
     let mut selector_proto_args: PolicyProtoArgs = Default::default();
     let mut ifid: Option<u32> = None;
-    let mut flags: Option<u8> = None;
-    let mut extra_flags: Option<u32> = None;
+    let mut flags: Option<XfrmStateFlags> = None;
+    let mut extra_flags: Option<XfrmSaExtraFlags> = None;
     let mut time_limits: Option<(u64, u64)> = None;
     let mut time_use_limits: Option<(u64, u64)> = None;
     let mut byte_limits: Option<(u64, u64)> = None;
     let mut packet_limits: Option<(u64, u64)> = None;
-    let mut encap_type: Option<u16> = None;
+    let mut encap_type: Option<XfrmEncapType> = None;
     let mut encap_sport: Option<u16> = None;
     let mut encap_dport: Option<u16> = None;
     let mut encap_oa: Option<IpNet> = None;
     let mut care_of_addr: Option<IpNet> = None;
     let mut offload_dev: Option<u32> = None;
-    let mut offload_dir: Option<u8> = None;
+    let mut offload_dir: Option<XfrmOffloadFlags> = None;
     let mut tfcpad: Option<u32> = None;
 
     let mut it = args.iter().enumerate().peekable();
@@ -1130,12 +1141,12 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
             "proto" => {
                 if let Some((_p, proto)) = it.next() {
                     match proto.as_str() {
-                        "esp" => xfrm_proto = IPPROTO_ESP,
-                        "ah" => xfrm_proto = IPPROTO_AH,
-                        "comp" => xfrm_proto = IPPROTO_COMP,
-                        "route2" => xfrm_proto = IPPROTO_ROUTING,
-                        "hao" => xfrm_proto = IPPROTO_DSTOPTS,
-                        "ipsec-any" => xfrm_proto = IPSEC_PROTO_ANY,
+                        "esp" => xfrm_proto = XfrmStateProtocol::Esp,
+                        "ah" => xfrm_proto = XfrmStateProtocol::Ah,
+                        "comp" => xfrm_proto = XfrmStateProtocol::Comp,
+                        "route2" => xfrm_proto = XfrmStateProtocol::Routing,
+                        "hao" => xfrm_proto = XfrmStateProtocol::DestinationOptions,
+                        "ipsec-any" => xfrm_proto = XfrmStateProtocol::Other(255),
                         _ => (),
                     }
                 }
@@ -1203,11 +1214,11 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
             "mode" => {
                 if let Some((_p, m)) = it.next() {
                     match m.as_str() {
-                        "transport" => mode = Some(XFRM_MODE_TRANSPORT),
-                        "tunnel" => mode = Some(XFRM_MODE_TUNNEL),
-                        "ro" => mode = Some(XFRM_MODE_ROUTEOPTIMIZATION),
-                        "in_trigger" => mode = Some(XFRM_MODE_IN_TRIGGER),
-                        "beet" => mode = Some(XFRM_MODE_BEET),
+                        "transport" => mode = Some(XfrmMode::Transport),
+                        "tunnel" => mode = Some(XfrmMode::Tunnel),
+                        "ro" => mode = Some(XfrmMode::RouteOptimization),
+                        "in_trigger" => mode = Some(XfrmMode::InTrigger),
+                        "beet" => mode = Some(XfrmMode::Beet),
                         _ => (),
                     }
                 }
@@ -1314,65 +1325,65 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
                         "noecn" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_STATE_NOECN);
+                                flags = Some(flag | XfrmStateFlags::NoEcn);
                             } else {
-                                flags = Some(XFRM_STATE_NOECN);
+                                flags = Some(XfrmStateFlags::NoEcn);
                             }
                         }
                         "decap-dscp" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_STATE_DECAP_DSCP);
+                                flags = Some(flag | XfrmStateFlags::DecapDscp);
                             } else {
-                                flags = Some(XFRM_STATE_DECAP_DSCP);
+                                flags = Some(XfrmStateFlags::DecapDscp);
                             }
                         }
                         "nopmtudisc" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_STATE_NOPMTUDISC);
+                                flags = Some(flag | XfrmStateFlags::NoPmtuDisc);
                             } else {
-                                flags = Some(XFRM_STATE_NOPMTUDISC);
+                                flags = Some(XfrmStateFlags::NoPmtuDisc);
                             }
                         }
                         "wildrecv" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_STATE_WILDRECV);
+                                flags = Some(flag | XfrmStateFlags::WildRecv);
                             } else {
-                                flags = Some(XFRM_STATE_WILDRECV);
+                                flags = Some(XfrmStateFlags::WildRecv);
                             }
                         }
                         "icmp" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_STATE_ICMP);
+                                flags = Some(flag | XfrmStateFlags::Icmp);
                             } else {
-                                flags = Some(XFRM_STATE_ICMP);
+                                flags = Some(XfrmStateFlags::Icmp);
                             }
                         }
                         "af-unspec" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_STATE_AF_UNSPEC);
+                                flags = Some(flag | XfrmStateFlags::AfUnspec);
                             } else {
-                                flags = Some(XFRM_STATE_AF_UNSPEC);
+                                flags = Some(XfrmStateFlags::AfUnspec);
                             }
                         }
                         "align4" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_STATE_ALIGN4);
+                                flags = Some(flag | XfrmStateFlags::Align4);
                             } else {
-                                flags = Some(XFRM_STATE_ALIGN4);
+                                flags = Some(XfrmStateFlags::Align4);
                             }
                         }
                         "esn" => {
                             it.next();
                             if let Some(flag) = flags {
-                                flags = Some(flag | XFRM_STATE_ESN);
+                                flags = Some(flag | XfrmStateFlags::Esn);
                             } else {
-                                flags = Some(XFRM_STATE_ESN);
+                                flags = Some(XfrmStateFlags::Esn);
                             }
                         }
                         _ => {
@@ -1382,7 +1393,7 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
                                     // value, but any subsequent "flag" args with known flags
                                     // will be OR'd with this value.
                                     it.next();
-                                    flags = Some(flag);
+                                    flags = Some(XfrmStateFlags::from_bits_retain(flag));
                                 }
                             }
                             break;
@@ -1396,17 +1407,17 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
                         "dont-encap-dscp" => {
                             it.next();
                             if let Some(flag) = extra_flags {
-                                extra_flags = Some(flag | XFRM_SA_XFLAG_DONT_ENCAP_DSCP);
+                                extra_flags = Some(flag | XfrmSaExtraFlags::DontEncapDscp);
                             } else {
-                                extra_flags = Some(XFRM_SA_XFLAG_DONT_ENCAP_DSCP);
+                                extra_flags = Some(XfrmSaExtraFlags::DontEncapDscp);
                             }
                         }
                         "oseq-may-wrap" => {
                             it.next();
                             if let Some(flag) = extra_flags {
-                                extra_flags = Some(flag | XFRM_SA_XFLAG_OSEQ_MAY_WRAP);
+                                extra_flags = Some(flag | XfrmSaExtraFlags::OseqMayWrap);
                             } else {
-                                extra_flags = Some(XFRM_SA_XFLAG_OSEQ_MAY_WRAP);
+                                extra_flags = Some(XfrmSaExtraFlags::OseqMayWrap);
                             }
                         }
                         _ => {
@@ -1416,7 +1427,7 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
                                     // value, but any subsequent "flag" args with known flags
                                     // will be OR'd with this value.
                                     it.next();
-                                    extra_flags = Some(flag);
+                                    extra_flags = Some(XfrmSaExtraFlags::from_bits_retain(flag));
                                 }
                             }
                             break;
@@ -1565,9 +1576,9 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
             "encap" => {
                 if let Some((_p, et)) = it.next() {
                     match et.as_str() {
-                        "espinudp-nonike" => encap_type = Some(UDP_ENCAP_ESPINUDP_NON_IKE),
-                        "espinudp" => encap_type = Some(UDP_ENCAP_ESPINUDP),
-                        "espintcp" => encap_type = Some(TCP_ENCAP_ESPINTCP),
+                        "espinudp-nonike" => encap_type = Some(XfrmEncapType::EspInUdpNonIke),
+                        "espinudp" => encap_type = Some(XfrmEncapType::EspInUdp),
+                        "espintcp" => encap_type = Some(XfrmEncapType::EspInTcp),
                         _ => (),
                     }
                     if encap_type.is_some() {
@@ -1607,8 +1618,8 @@ pub(crate) fn state_add_upd_parse_args(args: &Vec<String>) -> Result<StateAddUpd
                             it.next();
                             if let Some((_p, dir)) = it.next() {
                                 match dir.as_str() {
-                                    "in" => offload_dir = Some(XFRM_OFFLOAD_INBOUND),
-                                    "out" => offload_dir = Some(0),
+                                    "in" => offload_dir = Some(XfrmOffloadFlags::Inbound),
+                                    "out" => offload_dir = Some(XfrmOffloadFlags::empty()),
                                     _ => break,
                                 }
                             }
@@ -1691,7 +1702,7 @@ pub struct StateDelGetCliArgs {
     pub delete: bool,
     pub src_addr: IpNet,
     pub dst_addr: IpNet,
-    pub xfrm_proto: u8,
+    pub xfrm_proto: XfrmStateProtocol,
     pub spi: u32,
     pub mark_and_mask: Option<(u32, u32)>,
 }
@@ -1701,7 +1712,7 @@ pub(crate) fn state_del_get_parse_args(args: &Vec<String>) -> Result<StateDelGet
     let mut delete = true;
     let mut src_addr: IpNet = IpNet::default();
     let mut dst_addr: IpNet = IpNet::default();
-    let mut xfrm_proto: u8 = IPSEC_PROTO_ANY;
+    let mut xfrm_proto: XfrmStateProtocol = XfrmStateProtocol::Other(255);
     let mut spi: u32 = 0;
     let mut mark_and_mask: Option<(u32, u32)> = None;
 
@@ -1733,12 +1744,12 @@ pub(crate) fn state_del_get_parse_args(args: &Vec<String>) -> Result<StateDelGet
             "proto" => {
                 if let Some((_p, proto)) = it.next() {
                     match proto.as_str() {
-                        "esp" => xfrm_proto = IPPROTO_ESP,
-                        "ah" => xfrm_proto = IPPROTO_AH,
-                        "comp" => xfrm_proto = IPPROTO_COMP,
-                        "route2" => xfrm_proto = IPPROTO_ROUTING,
-                        "hao" => xfrm_proto = IPPROTO_DSTOPTS,
-                        "ipsec-any" => xfrm_proto = IPSEC_PROTO_ANY,
+                        "esp" => xfrm_proto = XfrmStateProtocol::Esp,
+                        "ah" => xfrm_proto = XfrmStateProtocol::Ah,
+                        "comp" => xfrm_proto = XfrmStateProtocol::Comp,
+                        "route2" => xfrm_proto = XfrmStateProtocol::Routing,
+                        "hao" => xfrm_proto = XfrmStateProtocol::DestinationOptions,
+                        "ipsec-any" => xfrm_proto = XfrmStateProtocol::Other(255),
                         _ => (),
                     }
                 }
@@ -1830,12 +1841,12 @@ pub(crate) fn state_dump_parse_args(args: &Vec<String>) -> Result<StateDumpCliAr
 
 #[derive(Debug)]
 pub struct StateFlushCliArgs {
-    pub protocol: Option<u8>,
+    pub protocol: Option<XfrmStateFilterProtocol>,
 }
 
 #[allow(dead_code)]
 pub(crate) fn state_flush_parse_args(args: &Vec<String>) -> Result<StateFlushCliArgs, CliError> {
-    let mut protocol: Option<u8> = None;
+    let mut protocol: Option<XfrmStateFilterProtocol> = None;
 
     let mut it = args.iter().enumerate().peekable();
     it.next(); // skip the executable name
@@ -1847,12 +1858,12 @@ pub(crate) fn state_flush_parse_args(args: &Vec<String>) -> Result<StateFlushCli
             "proto" => {
                 if let Some((_p, proto)) = it.next() {
                     match proto.as_str() {
-                        "esp" => protocol = Some(IPPROTO_ESP),
-                        "ah" => protocol = Some(IPPROTO_AH),
-                        "comp" => protocol = Some(IPPROTO_COMP),
-                        "route2" => protocol = Some(IPPROTO_ROUTING),
-                        "hao" => protocol = Some(IPPROTO_DSTOPTS),
-                        "ipsec-any" => protocol = Some(IPSEC_PROTO_ANY),
+                        "esp" => protocol = Some(XfrmStateFilterProtocol::Esp),
+                        "ah" => protocol = Some(XfrmStateFilterProtocol::Ah),
+                        "comp" => protocol = Some(XfrmStateFilterProtocol::Comp),
+                        "route2" => protocol = Some(XfrmStateFilterProtocol::Routing),
+                        "hao" => protocol = Some(XfrmStateFilterProtocol::DestinationOptions),
+                        "ipsec-any" => protocol = Some(XfrmStateFilterProtocol::IpsecAny),
                         _ => (),
                     }
                 }
@@ -1869,8 +1880,8 @@ pub(crate) fn state_flush_parse_args(args: &Vec<String>) -> Result<StateFlushCli
 pub struct StateAllocSpiCliArgs {
     pub src_addr: IpNet,
     pub dst_addr: IpNet,
-    pub protocol: u8,
-    pub mode: Option<u8>,
+    pub protocol: XfrmStateProtocol,
+    pub mode: Option<XfrmMode>,
     pub mark_and_mask: Option<(u32, u32)>,
     pub reqid: Option<u32>,
     pub seq: Option<u32>,
@@ -1885,8 +1896,8 @@ pub(crate) fn state_alloc_spi_parse_args(
 ) -> Result<StateAllocSpiCliArgs, CliError> {
     let mut src_addr: IpNet = IpNet::default();
     let mut dst_addr: IpNet = IpNet::default();
-    let mut protocol: u8 = IPSEC_PROTO_ANY;
-    let mut mode: Option<u8> = None;
+    let mut protocol: XfrmStateProtocol = XfrmStateProtocol::Other(255);
+    let mut mode: Option<XfrmMode> = None;
     let mut mark_and_mask: Option<(u32, u32)> = None;
     let mut reqid: Option<u32> = None;
     let mut seq: Option<u32> = None;
@@ -1914,10 +1925,10 @@ pub(crate) fn state_alloc_spi_parse_args(
             "proto" => {
                 if let Some((_p, proto)) = it.next() {
                     match proto.as_str() {
-                        "esp" => protocol = IPPROTO_ESP,
-                        "ah" => protocol = IPPROTO_AH,
-                        "comp" => protocol = IPPROTO_COMP,
-                        "ipsec-any" => protocol = IPSEC_PROTO_ANY,
+                        "esp" => protocol = XfrmStateProtocol::Esp,
+                        "ah" => protocol = XfrmStateProtocol::Ah,
+                        "comp" => protocol = XfrmStateProtocol::Comp,
+                        "ipsec-any" => protocol = XfrmStateProtocol::Other(255),
                         _ => (),
                     }
                 }
@@ -1925,11 +1936,11 @@ pub(crate) fn state_alloc_spi_parse_args(
             "mode" => {
                 if let Some((_p, m)) = it.next() {
                     match m.as_str() {
-                        "transport" => mode = Some(XFRM_MODE_TRANSPORT),
-                        "tunnel" => mode = Some(XFRM_MODE_TUNNEL),
-                        "ro" => mode = Some(XFRM_MODE_ROUTEOPTIMIZATION),
-                        "in_trigger" => mode = Some(XFRM_MODE_IN_TRIGGER),
-                        "beet" => mode = Some(XFRM_MODE_BEET),
+                        "transport" => mode = Some(XfrmMode::Transport),
+                        "tunnel" => mode = Some(XfrmMode::Tunnel),
+                        "ro" => mode = Some(XfrmMode::RouteOptimization),
+                        "in_trigger" => mode = Some(XfrmMode::InTrigger),
+                        "beet" => mode = Some(XfrmMode::Beet),
                         _ => (),
                     }
                 }

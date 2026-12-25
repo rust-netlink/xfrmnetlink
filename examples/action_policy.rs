@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use netlink_packet_xfrm::constants::XFRM_USERPOLICY_UNSPEC;
+use netlink_packet_xfrm::XfrmPolicyDefaultAction;
 use std::env;
 use xfrmnetlink::{new_connection, Error, Handle};
 
@@ -47,9 +47,9 @@ async fn get_default_policy_action(handle: Handle) -> Result<(), Error> {
 }
 
 async fn set_default_policy_action(handle: Handle, ca: &PolicyActionCliArgs) -> Result<(), Error> {
-    let in_act = ca.in_action.unwrap_or(XFRM_USERPOLICY_UNSPEC);
-    let fwd_act = ca.fwd_action.unwrap_or(XFRM_USERPOLICY_UNSPEC);
-    let out_act = ca.out_action.unwrap_or(XFRM_USERPOLICY_UNSPEC);
+    let in_act = ca.in_action.unwrap_or(XfrmPolicyDefaultAction::Unspec);
+    let fwd_act = ca.fwd_action.unwrap_or(XfrmPolicyDefaultAction::Unspec);
+    let out_act = ca.out_action.unwrap_or(XfrmPolicyDefaultAction::Unspec);
 
     let _req = handle
         .policy()

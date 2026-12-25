@@ -5,26 +5,25 @@ use futures::stream::StreamExt;
 use crate::{try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    state::{GetSadInfoMessage, NewSadInfoMessage},
-    XfrmMessage,
+    XfrmGetSadInfoMessage, XfrmInfoFlags, XfrmMessage, XfrmNewSadInfoMessage,
 };
 
 /// A request to get xfrm state statistics. This is equivalent to the `ip xfrm state count` command.
 #[non_exhaustive]
 pub struct StateGetSadInfoRequest {
     handle: Handle,
-    message: GetSadInfoMessage,
+    message: XfrmGetSadInfoMessage,
 }
 
 impl StateGetSadInfoRequest {
     pub(crate) fn new(handle: Handle) -> Self {
-        let message = GetSadInfoMessage { flags: u32::MAX };
+        let message = XfrmGetSadInfoMessage::new(XfrmInfoFlags::All);
 
         StateGetSadInfoRequest { handle, message }
     }
 
     /// Execute the request
-    pub async fn execute(self) -> Result<NewSadInfoMessage, Error> {
+    pub async fn execute(self) -> Result<XfrmNewSadInfoMessage, Error> {
         let StateGetSadInfoRequest {
             mut handle,
             message,
@@ -43,7 +42,7 @@ impl StateGetSadInfoRequest {
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut GetSadInfoMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmGetSadInfoMessage {
         &mut self.message
     }
 }
