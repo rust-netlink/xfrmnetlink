@@ -72,7 +72,7 @@ impl StateDumpRequest {
         // A successful state dump returns NewSa responses.
         match handle.request(req) {
             Ok(response) => Either::Left(response.map(move |msg| {
-                Ok(try_xfrmnl!(msg?, XfrmMessage::NewSa))
+                Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))
             })),
             Err(e) => Either::Right(
                 future::err::<XfrmStateModifyMessage, Error>(e).into_stream(),
