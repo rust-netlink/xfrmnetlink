@@ -5,8 +5,8 @@
 #[macro_export]
 macro_rules! try_xfrmnl {
     ($msg: expr, $message_type:path) => {{
-        use netlink_packet_core::{NetlinkMessage, NetlinkPayload};
-        use netlink_packet_xfrm::XfrmMessage;
+        use $crate::packet_core::{NetlinkMessage, NetlinkPayload};
+        use $crate::packet_xfrm::XfrmMessage;
         use $crate::Error;
 
         let msg = $msg?;
@@ -42,7 +42,7 @@ macro_rules! try_xfrmnl {
 #[macro_export]
 macro_rules! try_nl {
     ($msg: expr) => {{
-        use netlink_packet_core::{NetlinkMessage, NetlinkPayload};
+        use $crate::packet_core::{NetlinkMessage, NetlinkPayload};
         use $crate::Error;
 
         let msg = $msg?;
