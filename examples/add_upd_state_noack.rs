@@ -45,12 +45,19 @@ async fn main() -> Result<(), Error> {
 
     // Start a task for receiving an async AddSa response.
     let h1 = tokio::spawn(async move {
-        if let Some((message, _)) = messages.next().await {
+        if let Some(result) = messages.next().await {
+            let (message, _) = match result {
+                Ok(message) => message,
+                Err(error) => {
+                    eprintln!("netlink connection failed: {}", error);
+                    return;
+                }
+            };
             let payload = message.payload;
             if let NetlinkPayload::InnerMessage(xfrm_msg) = payload {
                 // Could match on XfrmMessage enum variants to print something unique
                 match xfrm_msg {
-                    //XfrmMessage::AddSa(_m) => {}
+                    //XfrmMessage::NewSa(_m) => {}
                     _ => println!("XFRM event message - {:?}", xfrm_msg),
                 };
             } else {

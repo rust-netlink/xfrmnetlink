@@ -10,32 +10,32 @@ use std::net::IpAddr;
 use crate::{try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_DUMP, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    state::{DelGetMessage, GetDumpMessage, ModifyMessage},
-    Address, AddressFilter, Mark, XfrmAttrs, XfrmMessage,
+    XfrmAddress, XfrmAddressFilter, XfrmAttribute, XfrmGetDumpMessage, XfrmMark, XfrmMessage,
+    XfrmStateDelGetMessage, XfrmStateModifyMessage, XfrmStateProtocol,
 };
 
 /// A request to get xfrm state. This is equivalent to the `ip xfrm state get` command.
 #[non_exhaustive]
 pub struct StateGetRequest {
     handle: Handle,
-    message: DelGetMessage,
+    message: XfrmStateDelGetMessage,
 }
 
 impl StateGetRequest {
     pub(crate) fn new(handle: Handle, src_addr: IpAddr, dst_addr: IpAddr) -> Self {
-        let mut message = DelGetMessage::default();
+        let mut message = XfrmStateDelGetMessage::default();
 
         message
-            .nlas
-            .push(XfrmAttrs::SrcAddr(Address::from_ip(&src_addr)));
+            .attributes
+            .push(XfrmAttribute::SourceAddress(XfrmAddress::from(src_addr)));
 
-        message.user_sa_id.destination(&dst_addr);
+        message.user_sa_id = message.user_sa_id.with_destination(dst_addr);
 
         StateGetRequest { handle, message }
     }
 
-    pub fn protocol(mut self, protocol: u8) -> Self {
-        self.message.user_sa_id.proto = protocol;
+    pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Self {
+        self.message.user_sa_id.protocol = protocol.into();
         self
     }
     pub fn spi(mut self, spi: u32) -> Self {
@@ -49,13 +49,13 @@ impl StateGetRequest {
     // may be needed to delete it.
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::Mark(Mark { value: mark, mask }));
+            .attributes
+            .push(XfrmAttribute::Mark(XfrmMark::new(mark, mask)));
         self
     }
 
     /// Execute the request
-    pub fn execute(self) -> impl TryStream<Ok = ModifyMessage, Error = Error> {
+    pub fn execute(self) -> impl TryStream<Ok = XfrmStateModifyMessage, Error = Error> {
         let StateGetRequest {
             mut handle,
             message,
@@ -64,17 +64,17 @@ impl StateGetRequest {
         let mut req = NetlinkMessage::from(XfrmMessage::GetSa(message));
         req.header.flags = NLM_F_REQUEST;
 
-        // A successful policy Get request returns with an Add/ModifyMessage response.
+        // A successful state Get request returns with a NewSa response.
         match handle.request(req) {
             Ok(response) => {
-                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::AddSa))))
+                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::NewSa))))
             }
-            Err(e) => Either::Right(future::err::<ModifyMessage, Error>(e).into_stream()),
+            Err(e) => Either::Right(future::err::<XfrmStateModifyMessage, Error>(e).into_stream()),
         }
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut DelGetMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmStateDelGetMessage {
         &mut self.message
     }
 }
@@ -83,12 +83,12 @@ impl StateGetRequest {
 #[non_exhaustive]
 pub struct StateGetDumpRequest {
     handle: Handle,
-    message: GetDumpMessage,
+    message: XfrmGetDumpMessage,
 }
 
 impl StateGetDumpRequest {
     pub(crate) fn new(handle: Handle) -> Self {
-        let message = GetDumpMessage::default();
+        let message = XfrmGetDumpMessage::default();
 
         StateGetDumpRequest { handle, message }
     }
@@ -100,19 +100,18 @@ impl StateGetDumpRequest {
         dst_addr: IpAddr,
         dst_prefix_len: u8,
     ) -> Self {
-        let mut addr_filter = AddressFilter::default();
-
-        addr_filter.source_prefix(&src_addr, src_prefix_len);
-        addr_filter.destination_prefix(&dst_addr, dst_prefix_len);
+        let addr_filter = XfrmAddressFilter::default()
+            .with_source_prefix(src_addr, src_prefix_len)
+            .with_destination_prefix(dst_addr, dst_prefix_len);
 
         self.message
-            .nlas
-            .push(XfrmAttrs::AddressFilter(addr_filter));
+            .attributes
+            .push(XfrmAttribute::AddressFilter(addr_filter));
         self
     }
 
     /// Execute the request
-    pub fn execute(self) -> impl TryStream<Ok = ModifyMessage, Error = Error> {
+    pub fn execute(self) -> impl TryStream<Ok = XfrmStateModifyMessage, Error = Error> {
         let StateGetDumpRequest {
             mut handle,
             message,
@@ -121,17 +120,17 @@ impl StateGetDumpRequest {
         let mut req = NetlinkMessage::from(XfrmMessage::GetDumpSa(message));
         req.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
 
-        // A successful state Get with dump flag request returns with an Add/ModifyMessage response.
+        // A successful state Get with dump flag request returns with a NewSa response.
         match handle.request(req) {
             Ok(response) => {
-                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::AddSa))))
+                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::NewSa))))
             }
-            Err(e) => Either::Right(future::err::<ModifyMessage, Error>(e).into_stream()),
+            Err(e) => Either::Right(future::err::<XfrmStateModifyMessage, Error>(e).into_stream()),
         }
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut GetDumpMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmGetDumpMessage {
         &mut self.message
     }
 }

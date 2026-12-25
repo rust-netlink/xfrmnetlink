@@ -14,15 +14,15 @@ description = "Manipulate Linux IPsec tunnels via netlink"
 test_as_root = []
 default = ["tokio_socket"]
 tokio_socket = ["netlink-proto/tokio_socket", "tokio"]
-smol_socket = ["netlink-proto/smol_socket", "async-global-executor"]
+smol_socket = ["netlink-proto/async_io_socket", "async-global-executor"]
 
 [dependencies]
 futures = "0.3.11"
 libc = "0.2"
 thiserror = "1"
-netlink-packet-core = { version = "1.0.0-rc2" }
-netlink-packet-xfrm = { git = "https://github.com/rust-netlink/netlink-packet-xfrm" }
-netlink-proto = { default-features = false, version = "1.0.0-rc2" }
+netlink-packet-core = "1.0.0"
+netlink-packet-xfrm = "1.0.0-rc1"
+netlink-proto = { default-features = false, version = "1.0.0-rc4" }
 tokio = { version = "1.0.1", features = ["rt"], optional = true }
 async-global-executor = { version = "2.0.2", optional = true }
 

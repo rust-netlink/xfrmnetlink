@@ -4,18 +4,20 @@ use futures::stream::StreamExt;
 
 use crate::{try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
-use netlink_packet_xfrm::{policy::FlushMessage, UserPolicyType, XfrmAttrs, XfrmMessage};
+use netlink_packet_xfrm::{
+    XfrmAttribute, XfrmMessage, XfrmPolicyFlushMessage, XfrmPolicyType, XfrmUserPolicyType,
+};
 
 /// A request to flush xfrm policies. This is equivalent to the `ip xfrm policy flush` command.
 #[non_exhaustive]
 pub struct PolicyFlushRequest {
     handle: Handle,
-    message: FlushMessage,
+    message: XfrmPolicyFlushMessage,
 }
 
 impl PolicyFlushRequest {
     pub(crate) fn new(handle: Handle) -> Self {
-        let message = FlushMessage::default();
+        let message = XfrmPolicyFlushMessage::default();
 
         PolicyFlushRequest { handle, message }
     }
@@ -23,13 +25,12 @@ impl PolicyFlushRequest {
     // Use XFRM_POLICY_TYPE_MAIN or XFRM_POLICY_TYPE_SUB.
     // The kernel doesn't like specifying an attribute of
     // XFRM_POLICY_TYPE_ANY (it returns -EINVAL).
-    pub fn ptype(mut self, ptype: u8) -> Self {
+    pub fn ptype(mut self, ptype: impl Into<XfrmPolicyType>) -> Self {
         self.message
-            .nlas
-            .push(XfrmAttrs::PolicyType(UserPolicyType {
-                ptype,
-                ..Default::default()
-            }));
+            .attributes
+            .push(XfrmAttribute::PolicyType(XfrmUserPolicyType::new(
+                ptype.into(),
+            )));
         self
     }
 
@@ -66,7 +67,7 @@ impl PolicyFlushRequest {
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut FlushMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmPolicyFlushMessage {
         &mut self.message
     }
 }

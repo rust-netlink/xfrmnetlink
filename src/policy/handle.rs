@@ -7,6 +7,7 @@ use super::{
     PolicyGetSpdInfoRequest, PolicyModifyRequest, PolicySetDefaultRequest, PolicySetSpdInfoRequest,
 };
 use crate::Handle;
+use netlink_packet_xfrm::XfrmPolicyDefaultAction;
 
 #[non_exhaustive]
 pub struct PolicyHandle(Handle);
@@ -101,9 +102,9 @@ impl PolicyHandle {
     /// Set the default xfrm action for input, output, forward policies (equivalent to `ip xfrm policy setdefault`)
     pub fn set_default_action(
         &self,
-        in_act: u8,
-        fwd_act: u8,
-        out_act: u8,
+        in_act: impl Into<XfrmPolicyDefaultAction>,
+        fwd_act: impl Into<XfrmPolicyDefaultAction>,
+        out_act: impl Into<XfrmPolicyDefaultAction>,
     ) -> PolicySetDefaultRequest {
         PolicySetDefaultRequest::new(self.0.clone(), in_act, fwd_act, out_act)
     }

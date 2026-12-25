@@ -4,24 +4,24 @@ use futures::stream::StreamExt;
 
 use crate::{try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
-use netlink_packet_xfrm::{state::FlushMessage, XfrmMessage};
+use netlink_packet_xfrm::{XfrmMessage, XfrmStateFilterProtocol, XfrmStateFlushMessage};
 
 /// A request to flush xfrm policies. This is equivalent to the `ip xfrm policy flush` command.
 #[non_exhaustive]
 pub struct StateFlushRequest {
     handle: Handle,
-    message: FlushMessage,
+    message: XfrmStateFlushMessage,
 }
 
 impl StateFlushRequest {
     pub(crate) fn new(handle: Handle) -> Self {
-        let message = FlushMessage::default();
+        let message = XfrmStateFlushMessage::default();
 
         StateFlushRequest { handle, message }
     }
 
-    pub fn protocol(mut self, protocol: u8) -> Self {
-        self.message.protocol = protocol;
+    pub fn protocol(mut self, protocol: impl Into<XfrmStateFilterProtocol>) -> Self {
+        self.message.protocol = protocol.into();
         self
     }
 
@@ -58,7 +58,7 @@ impl StateFlushRequest {
     }
 
     /// Return a mutable reference to the request message.
-    pub fn message_mut(&mut self) -> &mut FlushMessage {
+    pub fn message_mut(&mut self) -> &mut XfrmStateFlushMessage {
         &mut self.message
     }
 }

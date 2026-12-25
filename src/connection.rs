@@ -2,22 +2,18 @@
 
 use std::io;
 
-use futures::channel::mpsc::UnboundedReceiver;
-
 use crate::Handle;
-use netlink_packet_core::NetlinkMessage;
 use netlink_packet_xfrm::XfrmMessage;
-use netlink_proto::sys::{AsyncSocket, SocketAddr};
-use netlink_proto::Connection;
+use netlink_proto::{sys::AsyncSocket, Connection, NetlinkUnsolicitedStream};
 
-const NETLINK_XFRM: isize = libc::NETLINK_XFRM as isize;
+const NETLINK_XFRM: i32 = libc::NETLINK_XFRM;
 
-#[cfg(feature = "tokio_socket")]
+#[cfg(any(feature = "tokio_socket", feature = "smol_socket"))]
 #[allow(clippy::type_complexity)]
 pub fn new_connection() -> io::Result<(
     Connection<XfrmMessage>,
     Handle,
-    UnboundedReceiver<(NetlinkMessage<XfrmMessage>, SocketAddr)>,
+    NetlinkUnsolicitedStream<XfrmMessage>,
 )> {
     new_connection_with_socket()
 }
@@ -26,7 +22,7 @@ pub fn new_connection() -> io::Result<(
 pub fn new_connection_with_socket<S>() -> io::Result<(
     Connection<XfrmMessage, S>,
     Handle,
-    UnboundedReceiver<(NetlinkMessage<XfrmMessage>, SocketAddr)>,
+    NetlinkUnsolicitedStream<XfrmMessage>,
 )>
 where
     S: AsyncSocket,
