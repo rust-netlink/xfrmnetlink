@@ -28,7 +28,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: clippy-tokio-socket
-        run: cargo clippy
+        run: cargo clippy -- -D warnings
 
       - name: clippy-async-io-socket
         run: cargo clippy --no-default-features --features async_io_socket
