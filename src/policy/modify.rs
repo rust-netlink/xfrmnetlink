@@ -3,11 +3,12 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{security_context, try_nl, Error, Handle, IntoBits};
+use crate::{security_context, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyAction, XfrmPolicyDirection,
-    XfrmPolicyModifyMessage, XfrmPolicyType, XfrmSelector, XfrmUserPolicyType, XfrmUserTemplate,
+    XfrmPolicyFlags, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmSelector, XfrmUserPolicyType,
+    XfrmUserTemplate,
 };
 
 /// A request to add or update xfrm policies. This is equivalent to the `ip xfrm policy add|update` commands.
@@ -86,9 +87,8 @@ impl PolicyModifyRequest {
         self.message.attributes.push(XfrmAttribute::IfId(ifid));
         self
     }
-    pub fn flags(mut self, flags: impl IntoBits<u8>) -> Self {
-        self.message.user_policy_info.flags =
-            netlink_packet_xfrm::XfrmPolicyFlags::from_bits_retain(flags.into_bits());
+    pub fn flags(mut self, flags: XfrmPolicyFlags) -> Self {
+        self.message.user_policy_info.flags = flags;
         self
     }
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {

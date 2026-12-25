@@ -3,7 +3,7 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{security_context, try_nl, Error, Handle, IntoBits};
+use crate::{security_context, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute, XfrmEncapTmpl, XfrmEncapType,
@@ -121,14 +121,14 @@ impl StateModifyRequest {
         self.message.user_sa_info.seq = seq;
         self
     }
-    pub fn flags(mut self, flags: impl IntoBits<u8>) -> Self {
-        self.message.user_sa_info.flags = XfrmStateFlags::from_bits_retain(flags.into_bits());
+    pub fn flags(mut self, flags: XfrmStateFlags) -> Self {
+        self.message.user_sa_info.flags = flags;
         self
     }
-    pub fn extra_flags(mut self, flags: impl IntoBits<u32>) -> Self {
-        self.message.attributes.push(XfrmAttribute::SaExtraFlags(
-            XfrmSaExtraFlags::from_bits_retain(flags.into_bits()),
-        ));
+    pub fn extra_flags(mut self, flags: XfrmSaExtraFlags) -> Self {
+        self.message
+            .attributes
+            .push(XfrmAttribute::SaExtraFlags(flags));
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Self {
@@ -309,12 +309,11 @@ impl StateModifyRequest {
     }
 
     // flags can be XfrmOffloadFlags::Ipv6 or XfrmOffloadFlags::Inbound
-    pub fn offload_device(mut self, id: u32, flags: impl IntoBits<u8>) -> Self {
+    pub fn offload_device(mut self, id: u32, flags: XfrmOffloadFlags) -> Self {
         self.message
             .attributes
             .push(XfrmAttribute::OffloadDevice(XfrmUserOffloadDev::new(
-                id as i32,
-                XfrmOffloadFlags::from_bits_retain(flags.into_bits()),
+                id as i32, flags,
             )));
         self
     }
