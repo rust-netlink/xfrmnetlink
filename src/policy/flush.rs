@@ -24,9 +24,10 @@ impl PolicyFlushRequest {
         PolicyFlushRequest { handle, message }
     }
 
-    // Use XFRM_POLICY_TYPE_MAIN or XFRM_POLICY_TYPE_SUB.
-    // The kernel doesn't like specifying an attribute of
-    // XFRM_POLICY_TYPE_ANY (it returns -EINVAL).
+    /// Set the policy type (`XFRMA_POLICY_TYPE`).
+    ///
+    /// Use `XFRM_POLICY_TYPE_MAIN` or `XFRM_POLICY_TYPE_SUB`. The kernel
+    /// rejects `XFRM_POLICY_TYPE_ANY` with `EINVAL`.
     pub fn ptype(mut self, ptype: impl Into<XfrmPolicyType>) -> Self {
         replace_attribute(
             &mut self.message.attributes,

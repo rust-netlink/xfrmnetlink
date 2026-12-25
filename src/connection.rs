@@ -43,6 +43,10 @@ pub fn new_multicast_connection(
     new_multicast_connection_with_socket(groups)
 }
 
+/// Create a new XFRM netlink connection using a custom socket type.
+///
+/// Extended ACK reporting (`NETLINK_EXT_ACK`) is enabled on the socket on a
+/// best-effort basis.
 #[allow(clippy::type_complexity)]
 pub fn new_connection_with_socket<S>() -> io::Result<(
     Connection<XfrmMessage, S>,

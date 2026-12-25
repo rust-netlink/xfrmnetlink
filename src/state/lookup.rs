@@ -45,10 +45,10 @@ impl StateLookupRequest {
         Ok(StateLookupRequest { handle, message })
     }
 
-    // Delete and Get won't work to find/retrieve the state in the kernel
-    // if mask is set incorrectly during the state Add. i.e. if the mask
-    // is set in such a way that it doesn't cover the mark, a full flush
-    // may be needed to delete it.
+    /// Set the mark and mask (`XFRMA_MARK`) used to identify the state.
+    ///
+    /// Lookup and delete will not find the state if the mask set when the
+    /// state was added does not cover the mark; a full flush may be needed.
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,

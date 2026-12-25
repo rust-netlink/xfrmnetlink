@@ -67,6 +67,10 @@ impl PolicySetSpdInfoRequest {
         PolicySetSpdInfoRequest { handle, message }
     }
 
+    /// Set the IPv4 SPD hash thresholds in bits
+    /// (`XFRMA_SPD_IPV4_HTHRESH`).
+    ///
+    /// Returns an error if either value exceeds 32.
     pub fn hthresh4(mut self, lbits: u8, rbits: u8) -> Result<Self, Error> {
         if lbits > 32 || rbits > 32 {
             return Err(Error::Encode(EncodeError::new(
@@ -85,6 +89,10 @@ impl PolicySetSpdInfoRequest {
         Ok(self)
     }
 
+    /// Set the IPv6 SPD hash thresholds in bits
+    /// (`XFRMA_SPD_IPV6_HTHRESH`).
+    ///
+    /// Returns an error if either value exceeds 128.
     pub fn hthresh6(mut self, lbits: u8, rbits: u8) -> Result<Self, Error> {
         if lbits > 128 || rbits > 128 {
             return Err(Error::Encode(EncodeError::new(

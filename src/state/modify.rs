@@ -52,15 +52,21 @@ impl StateModifyRequest {
         })
     }
 
+    /// Set the transform protocol of the state.
     pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Self {
         self.message.user_sa_info.id.protocol = protocol.into();
         self
     }
+    /// Set the security parameter index (`spi`) of the state.
     pub fn spi(mut self, spi: u32) -> Self {
         self.message.user_sa_info.id.spi = spi;
         self
     }
 
+    /// Set the authentication algorithm (`XFRMA_ALG_AUTH`).
+    ///
+    /// Replaces any authentication or truncated authentication algorithm
+    /// previously set on the request.
     pub fn authentication(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
         let alg_auth = XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
 
@@ -77,6 +83,12 @@ impl StateModifyRequest {
         Ok(self)
     }
 
+    /// Set a truncated authentication algorithm
+    /// (`XFRMA_ALG_AUTH_TRUNC`).
+    ///
+    /// `trunc_len` is the truncated integrity check value length in bits.
+    /// Replaces any authentication or truncated authentication algorithm
+    /// previously set on the request.
     pub fn authentication_trunc(
         mut self,
         alg_name: &str,
@@ -98,6 +110,7 @@ impl StateModifyRequest {
         Ok(self)
     }
 
+    /// Set the compression algorithm (`XFRMA_ALG_COMP`).
     pub fn compression(mut self, alg_name: &str) -> Result<Self, Error> {
         let alg_comp = XfrmAlg::new(alg_name, &[]).map_err(Error::Encode)?;
 
@@ -109,6 +122,10 @@ impl StateModifyRequest {
         Ok(self)
     }
 
+    /// Set the encryption algorithm (`XFRMA_ALG_CRYPT`).
+    ///
+    /// Replaces any encryption or AEAD algorithm previously set on the
+    /// request.
     pub fn encryption(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
         let alg_enc = XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
 
@@ -125,7 +142,10 @@ impl StateModifyRequest {
         Ok(self)
     }
 
-    // icv_len should be in bits
+    /// Set the AEAD encryption algorithm (`XFRMA_ALG_AEAD`).
+    ///
+    /// `icv_len` is the integrity check value length in bits. Replaces any
+    /// encryption or AEAD algorithm previously set on the request.
     pub fn encryption_aead(
         mut self,
         alg_name: &str,
@@ -147,6 +167,7 @@ impl StateModifyRequest {
         Ok(self)
     }
 
+    /// Set the XFRM mode of the state.
     pub fn mode(mut self, mode: impl Into<XfrmMode>) -> Self {
         self.message.user_sa_info.mode = mode.into();
         self
@@ -160,23 +181,30 @@ impl StateModifyRequest {
         );
         self
     }
+    /// Set the request ID (`reqid`) of the state.
     pub fn reqid(mut self, reqid: u32) -> Self {
         self.message.user_sa_info.reqid = reqid;
         self
     }
-    // iproute2 may be handling this incorrectly, either by
-    // treating it as big-endian or by displaying it as hex instead of dec,
-    // or some combination of the two. More investigation needed.
+    /// Set the sequence number of the state.
+    ///
+    /// The iproute2 encoding and display of this field are uncertain; the
+    /// value may be treated as big-endian or displayed in hexadecimal.
     pub fn seq(mut self, seq: u32) -> Self {
         self.message.user_sa_info.seq = seq;
         self
     }
+    /// Set the state flags (`XfrmStateFlags`).
+    ///
+    /// When [`XfrmStateFlags::Esn`] is set, an existing replay window is
+    /// converted to the extended sequence number form.
     pub fn flags(mut self, flags: XfrmStateFlags) -> Self {
         set_state_flags(&mut self.message, flags);
         self.apply_replay()
             .expect("replay window size is validated before storage");
         self
     }
+    /// Set the extra state flags (`XFRMA_SA_EXTRA_FLAGS`).
     pub fn extra_flags(mut self, flags: XfrmSaExtraFlags) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -185,6 +213,9 @@ impl StateModifyRequest {
         );
         self
     }
+    /// Set the SELinux security context (`XFRMA_SEC_CTX`).
+    ///
+    /// Returns an error if the context is longer than 255 bytes.
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
         let secctx = security_context(secctx)?;
         replace_attribute(
@@ -194,6 +225,7 @@ impl StateModifyRequest {
         );
         Ok(self)
     }
+    /// Set the interface ID (`XFRMA_IF_ID`) the state is bound to.
     pub fn ifid(mut self, ifid: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -202,6 +234,7 @@ impl StateModifyRequest {
         );
         self
     }
+    /// Set the mark and mask (`XFRMA_MARK`) matched by the state.
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -210,6 +243,10 @@ impl StateModifyRequest {
         );
         self
     }
+    /// Set the output mark and mask (`XFRMA_SET_MARK` and
+    /// `XFRMA_SET_MARK_MASK`) applied to packets processed by the state.
+    ///
+    /// A zero value removes the corresponding attribute.
     pub fn output_mark(mut self, mark: u32, mask: u32) -> Self {
         if mark > 0 {
             replace_attribute(
@@ -235,7 +272,8 @@ impl StateModifyRequest {
         }
         self
     }
-    // Traffic Flow Confidentiality padding
+    /// Set the Traffic Flow Confidentiality padding length in bytes
+    /// (`XFRMA_TFCPAD`).
     pub fn tfc_pad_length(mut self, len: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -290,6 +328,7 @@ impl StateModifyRequest {
         )
     }
 
+    /// Set the soft and hard add lifetime limits in seconds.
     pub fn time_limit(mut self, soft: u64, hard: u64) -> Self {
         self.message
             .user_sa_info
@@ -301,6 +340,7 @@ impl StateModifyRequest {
             .hard_add_expires_seconds = hard;
         self
     }
+    /// Set the soft and hard use lifetime limits in seconds.
     pub fn time_use_limit(mut self, soft: u64, hard: u64) -> Self {
         self.message
             .user_sa_info
@@ -312,16 +352,23 @@ impl StateModifyRequest {
             .hard_use_expires_seconds = hard;
         self
     }
+    /// Set the soft and hard byte limits.
     pub fn byte_limit(mut self, soft: u64, hard: u64) -> Self {
         self.message.user_sa_info.lifetime_cfg.soft_byte_limit = soft;
         self.message.user_sa_info.lifetime_cfg.hard_byte_limit = hard;
         self
     }
+    /// Set the soft and hard packet limits.
     pub fn packet_limit(mut self, soft: u64, hard: u64) -> Self {
         self.message.user_sa_info.lifetime_cfg.soft_packet_limit = soft;
         self.message.user_sa_info.lifetime_cfg.hard_packet_limit = hard;
         self
     }
+    /// Set the selector source and destination addresses and prefix
+    /// lengths.
+    ///
+    /// Returns an error if the address families or prefix lengths are
+    /// invalid.
     pub fn selector_addresses(
         mut self,
         src_addr: IpAddr,
@@ -338,10 +385,12 @@ impl StateModifyRequest {
             .with_destination_prefix(dst_addr, dst_prefix_len);
         Ok(self)
     }
+    /// Set the IP protocol matched by the selector.
     pub fn selector_protocol(mut self, proto: impl Into<XfrmIpProtocol>) -> Self {
         self.message.user_sa_info.selector.protocol = proto.into();
         self
     }
+    /// Set the selector source port with a full (`u16::MAX`) mask.
     pub fn selector_protocol_src_port(self, port: u16) -> Self {
         self.selector_protocol_src_port_mask(port, u16::MAX)
     }
@@ -351,6 +400,7 @@ impl StateModifyRequest {
         self.message.user_sa_info.selector.sport_mask = mask;
         self
     }
+    /// Set the selector destination port with a full (`u16::MAX`) mask.
     pub fn selector_protocol_dst_port(self, port: u16) -> Self {
         self.selector_protocol_dst_port_mask(port, u16::MAX)
     }
@@ -360,16 +410,20 @@ impl StateModifyRequest {
         self.message.user_sa_info.selector.dport_mask = mask;
         self
     }
+    /// Set the selector ICMP type and its full mask.
     pub fn selector_protocol_type(mut self, proto_type: u8) -> Self {
         self.message.user_sa_info.selector.sport = proto_type as u16;
         self.message.user_sa_info.selector.sport_mask = u16::MAX;
         self
     }
+    /// Set the selector ICMP code and its full mask.
     pub fn selector_protocol_code(mut self, proto_code: u8) -> Self {
         self.message.user_sa_info.selector.dport = proto_code as u16;
         self.message.user_sa_info.selector.dport_mask = u16::MAX;
         self
     }
+    /// Set the selector GRE key, split across the source and destination
+    /// port fields with full masks.
     pub fn selector_protocol_gre_key(mut self, gre_key: u32) -> Self {
         self.message.user_sa_info.selector.sport = (gre_key >> 16) as u16;
         self.message.user_sa_info.selector.sport_mask = u16::MAX;
@@ -377,11 +431,14 @@ impl StateModifyRequest {
         self.message.user_sa_info.selector.dport_mask = u16::MAX;
         self
     }
+    /// Set the interface index matched by the selector; zero matches any
+    /// interface.
     pub fn selector_dev_id(mut self, id: u32) -> Self {
         self.message.user_sa_info.selector.ifindex = id as i32;
         self
     }
 
+    /// Set the encapsulation template (`XFRMA_ENCAP`).
     pub fn encapsulation(
         mut self,
         encap_type: impl Into<XfrmEncapType>,
@@ -399,7 +456,9 @@ impl StateModifyRequest {
         self
     }
 
-    // only used for routing protocols (xfrm proto route2 & hao)
+    /// Set the care-of address (`XFRMA_COADDR`).
+    ///
+    /// This is only used by the routing protocols (route2 and hao).
     pub fn care_of_address(mut self, co_addr: IpAddr) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -409,7 +468,10 @@ impl StateModifyRequest {
         self
     }
 
-    // flags can be XfrmOffloadFlags::Ipv6 or XfrmOffloadFlags::Inbound
+    /// Set the offload device (`XFRMA_OFFLOAD_DEV`).
+    ///
+    /// `flags` selects IPv6 and/or inbound offload with
+    /// [`XfrmOffloadFlags::Ipv6`] and [`XfrmOffloadFlags::Inbound`].
     pub fn offload_device(mut self, id: u32, flags: XfrmOffloadFlags) -> Self {
         replace_attribute(
             &mut self.message.attributes,

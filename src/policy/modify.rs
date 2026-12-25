@@ -43,15 +43,18 @@ impl PolicyModifyRequest {
         })
     }
 
+    /// Set the policy direction (`in`, `out`, or `forward`).
     pub fn direction(mut self, direction: impl Into<XfrmPolicyDirection>) -> Self {
         self.message.user_policy_info.direction = direction.into();
         self
     }
 
+    /// Set the policy action (`allow` or `block`).
     pub fn action(mut self, action: impl Into<XfrmPolicyAction>) -> Self {
         self.message.user_policy_info.action = action.into();
         self
     }
+    /// Set the policy type (`XFRMA_POLICY_TYPE`).
     pub fn ptype(mut self, ptype: impl Into<XfrmPolicyType>) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -60,6 +63,9 @@ impl PolicyModifyRequest {
         );
         self
     }
+    /// Set the SELinux security context (`XFRMA_SEC_CTX`).
+    ///
+    /// Returns an error if the context is longer than 255 bytes.
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
         let secctx = security_context(secctx)?;
         replace_attribute(
@@ -82,10 +88,12 @@ impl PolicyModifyRequest {
         self.message.user_policy_info.index = index;
         self
     }
+    /// Set the policy priority.
     pub fn priority(mut self, priority: u32) -> Self {
         self.message.user_policy_info.priority = priority;
         self
     }
+    /// Set the interface ID (`XFRMA_IF_ID`) the policy is bound to.
     pub fn ifid(mut self, ifid: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -94,10 +102,12 @@ impl PolicyModifyRequest {
         );
         self
     }
+    /// Set the policy flags (`XfrmPolicyFlags`).
     pub fn flags(mut self, flags: XfrmPolicyFlags) -> Self {
         self.message.user_policy_info.flags = flags;
         self
     }
+    /// Set the mark and mask (`XFRMA_MARK`) matched by the policy.
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
         replace_attribute(
             &mut self.message.attributes,
@@ -106,6 +116,7 @@ impl PolicyModifyRequest {
         );
         self
     }
+    /// Set the soft and hard add lifetime limits in seconds.
     pub fn time_limit(mut self, soft: u64, hard: u64) -> Self {
         self.message
             .user_policy_info
@@ -117,6 +128,7 @@ impl PolicyModifyRequest {
             .hard_add_expires_seconds = hard;
         self
     }
+    /// Set the soft and hard use lifetime limits in seconds.
     pub fn time_use_limit(mut self, soft: u64, hard: u64) -> Self {
         self.message
             .user_policy_info
@@ -128,21 +140,25 @@ impl PolicyModifyRequest {
             .hard_use_expires_seconds = hard;
         self
     }
+    /// Set the soft and hard byte limits.
     pub fn byte_limit(mut self, soft: u64, hard: u64) -> Self {
         self.message.user_policy_info.lifetime_cfg.soft_byte_limit = soft;
         self.message.user_policy_info.lifetime_cfg.hard_byte_limit = hard;
         self
     }
+    /// Set the soft and hard packet limits.
     pub fn packet_limit(mut self, soft: u64, hard: u64) -> Self {
         self.message.user_policy_info.lifetime_cfg.soft_packet_limit = soft;
         self.message.user_policy_info.lifetime_cfg.hard_packet_limit = hard;
         self
     }
 
+    /// Set the IP protocol matched by the selector.
     pub fn selector_protocol(mut self, proto: impl Into<XfrmIpProtocol>) -> Self {
         self.message.user_policy_info.selector.protocol = proto.into();
         self
     }
+    /// Set the selector source port with a full (`u16::MAX`) mask.
     pub fn selector_protocol_src_port(self, port: u16) -> Self {
         self.selector_protocol_src_port_mask(port, u16::MAX)
     }
@@ -152,6 +168,7 @@ impl PolicyModifyRequest {
         self.message.user_policy_info.selector.sport_mask = mask;
         self
     }
+    /// Set the selector destination port with a full (`u16::MAX`) mask.
     pub fn selector_protocol_dst_port(self, port: u16) -> Self {
         self.selector_protocol_dst_port_mask(port, u16::MAX)
     }
@@ -161,16 +178,20 @@ impl PolicyModifyRequest {
         self.message.user_policy_info.selector.dport_mask = mask;
         self
     }
+    /// Set the selector ICMP type and its full mask.
     pub fn selector_protocol_type(mut self, proto_type: u8) -> Self {
         self.message.user_policy_info.selector.sport = proto_type as u16;
         self.message.user_policy_info.selector.sport_mask = u16::MAX;
         self
     }
+    /// Set the selector ICMP code and its full mask.
     pub fn selector_protocol_code(mut self, proto_code: u8) -> Self {
         self.message.user_policy_info.selector.dport = proto_code as u16;
         self.message.user_policy_info.selector.dport_mask = u16::MAX;
         self
     }
+    /// Set the selector GRE key, split across the source and destination
+    /// port fields with full masks.
     pub fn selector_protocol_gre_key(mut self, gre_key: u32) -> Self {
         self.message.user_policy_info.selector.sport = (gre_key >> 16) as u16;
         self.message.user_policy_info.selector.sport_mask = u16::MAX;
@@ -178,6 +199,8 @@ impl PolicyModifyRequest {
         self.message.user_policy_info.selector.dport_mask = u16::MAX;
         self
     }
+    /// Set the interface index matched by the selector; zero matches any
+    /// interface.
     pub fn selector_dev_id(mut self, id: u32) -> Self {
         self.message.user_policy_info.selector.ifindex = id as i32;
         self
