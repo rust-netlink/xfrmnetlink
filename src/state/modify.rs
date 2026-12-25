@@ -5,7 +5,8 @@ use std::net::IpAddr;
 
 use crate::{security_context, selector, try_nl, Error, Handle};
 use netlink_packet_core::{
-    NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
+    EncodeError, EncodeErrorKind, NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL,
+    NLM_F_REPLACE, NLM_F_REQUEST,
 };
 use netlink_packet_xfrm::{
     XfrmAddress, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute, XfrmEncapTmpl, XfrmEncapType,
@@ -22,6 +23,15 @@ pub struct StateModifyRequest {
     handle: Handle,
     message: XfrmStateModifyMessage,
     update: bool,
+    replay: ReplayConfig,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct ReplayConfig {
+    configured: bool,
+    size: u32,
+    inbound_seq: u64,
+    outbound_seq: u64,
 }
 
 impl StateModifyRequest {
@@ -38,6 +48,7 @@ impl StateModifyRequest {
             handle,
             message,
             update,
+            replay: ReplayConfig::default(),
         })
     }
 
@@ -123,6 +134,8 @@ impl StateModifyRequest {
     }
     pub fn flags(mut self, flags: XfrmStateFlags) -> Self {
         set_state_flags(&mut self.message, flags);
+        self.apply_replay()
+            .expect("replay window size is validated before storage");
         self
     }
     pub fn extra_flags(mut self, flags: XfrmSaExtraFlags) -> Self {
@@ -164,23 +177,49 @@ impl StateModifyRequest {
         self
     }
 
-    pub fn replay_window(
-        mut self,
-        size: u32,
-        seq: u32,
-        seq_hi: u32,
-        offload_seq: u32,
-        offload_seq_hi: u32,
-    ) -> Result<Self, Error> {
+    /// Configure the replay window size.
+    ///
+    /// The size must not exceed the kernel limit of 4096 packets for
+    /// `XFRMA_REPLAY_ESN_VAL`. Legacy or ESN replay attributes are
+    /// selected from the size, the sequence values, and
+    /// [`XfrmStateFlags::Esn`].
+    pub fn replay_window(mut self, size: u32) -> Result<Self, Error> {
+        XfrmReplayEsn::new(size).map_err(Error::Encode)?;
+        self.replay.configured = true;
+        self.replay.size = size;
+        self.apply_replay()?;
+        Ok(self)
+    }
+
+    /// Set the highest received inbound sequence number for replay
+    /// state.
+    pub fn replay_inbound_seq(mut self, seq: u64) -> Self {
+        self.replay.configured = true;
+        self.replay.inbound_seq = seq;
+        self.apply_replay()
+            .expect("replay window size is validated before storage");
+        self
+    }
+
+    /// Set the last outbound sequence number for replay state.
+    pub fn replay_outbound_seq(mut self, seq: u64) -> Self {
+        self.replay.configured = true;
+        self.replay.outbound_seq = seq;
+        self.apply_replay()
+            .expect("replay window size is validated before storage");
+        self
+    }
+
+    fn apply_replay(&mut self) -> Result<(), Error> {
+        if !self.replay.configured {
+            return Ok(());
+        }
         set_replay_window(
             &mut self.message,
-            size,
-            seq,
-            seq_hi,
-            offload_seq,
-            offload_seq_hi,
-        )?;
-        Ok(self)
+            self.replay.size,
+            self.replay.inbound_seq,
+            self.replay.outbound_seq,
+        )
     }
 
     pub fn time_limit(mut self, soft: u64, hard: u64) -> Self {
@@ -306,8 +345,10 @@ impl StateModifyRequest {
             handle,
             message,
             update,
+            replay: _,
         } = self;
 
+        validate_state_message(&message)?;
         let req = request(message, update, true);
 
         let mut response = handle.request(req)?;
@@ -324,8 +365,10 @@ impl StateModifyRequest {
             handle,
             message,
             update,
+            replay: _,
         } = self;
 
+        validate_state_message(&message)?;
         let req = request(message, update, false);
 
         handle.notify(req)?;
@@ -406,13 +449,26 @@ fn convert_replay_to_esn(message: &mut XfrmStateModifyMessage) {
         .push(XfrmAttribute::ReplayEsnValue(replay_esn));
 }
 
+fn validate_state_message(message: &XfrmStateModifyMessage) -> Result<(), Error> {
+    if message.user_sa_info.flags.contains(XfrmStateFlags::Esn)
+        && !message
+            .attributes
+            .iter()
+            .any(|attr| matches!(attr, XfrmAttribute::ReplayEsnValue(_)))
+    {
+        return Err(Error::Encode(EncodeError::new(
+            EncodeErrorKind::InvalidValue,
+            "XFRM state flag ESN requires a replay window",
+        )));
+    }
+    Ok(())
+}
+
 fn set_replay_window(
     message: &mut XfrmStateModifyMessage,
     size: u32,
-    seq: u32,
-    seq_hi: u32,
-    offload_seq: u32,
-    offload_seq_hi: u32,
+    inbound_seq: u64,
+    outbound_seq: u64,
 ) -> Result<(), Error> {
     message.attributes.retain(|attr| {
         !matches!(
@@ -422,21 +478,21 @@ fn set_replay_window(
     });
 
     if size > u32::BITS
-        || seq_hi != 0
-        || offload_seq_hi != 0
+        || inbound_seq > u64::from(u32::MAX)
+        || outbound_seq > u64::from(u32::MAX)
         || message.user_sa_info.flags.contains(XfrmStateFlags::Esn)
     {
         let replay_esn = XfrmReplayEsn::new(size)
             .map_err(Error::Encode)?
-            .with_outbound_sequence((u64::from(offload_seq_hi) << 32) | u64::from(offload_seq))
-            .with_inbound_sequence((u64::from(seq_hi) << 32) | u64::from(seq));
+            .with_outbound_sequence(outbound_seq)
+            .with_inbound_sequence(inbound_seq);
         message.user_sa_info.replay_window = 0;
         message
             .attributes
             .push(XfrmAttribute::ReplayEsnValue(replay_esn));
     } else {
-        if seq != 0 || offload_seq != 0 {
-            let replay = XfrmReplay::new(offload_seq, seq, 0);
+        if inbound_seq != 0 || outbound_seq != 0 {
+            let replay = XfrmReplay::new(outbound_seq as u32, inbound_seq as u32, 0);
             message.attributes.push(XfrmAttribute::ReplayValue(replay));
         }
         message.user_sa_info.replay_window = size as u8;
@@ -453,7 +509,7 @@ mod tests {
         XfrmAttribute, XfrmMessage, XfrmReplayEsn, XfrmStateFlags, XfrmStateModifyMessage,
     };
 
-    use super::{request, set_replay_window, set_state_flags};
+    use super::{request, set_replay_window, set_state_flags, validate_state_message};
 
     fn esn_attr(message: &XfrmStateModifyMessage) -> Option<&XfrmReplayEsn> {
         message.attributes.iter().find_map(|attr| match attr {
@@ -465,7 +521,7 @@ mod tests {
     #[test]
     fn replay_window_before_esn_flag_is_converted() {
         let mut message = XfrmStateModifyMessage::default();
-        set_replay_window(&mut message, 32, 5, 0, 7, 0).unwrap();
+        set_replay_window(&mut message, 32, 5, 7).unwrap();
         assert_eq!(message.user_sa_info.replay_window, 32);
         assert!(message
             .attributes
@@ -487,7 +543,7 @@ mod tests {
     fn esn_flag_before_replay_window_uses_esn() {
         let mut message = XfrmStateModifyMessage::default();
         set_state_flags(&mut message, XfrmStateFlags::Esn);
-        set_replay_window(&mut message, 64, 1, 2, 3, 4).unwrap();
+        set_replay_window(&mut message, 64, (2 << 32) | 1, (4 << 32) | 3).unwrap();
         let esn = esn_attr(&message).unwrap();
         assert_eq!(esn.replay_window, 64);
         assert_eq!(esn.bmp_len, 2);
@@ -498,7 +554,7 @@ mod tests {
     #[test]
     fn high_sequence_bits_survive_later_esn_flag() {
         let mut message = XfrmStateModifyMessage::default();
-        set_replay_window(&mut message, 32, 1, 2, 3, 4).unwrap();
+        set_replay_window(&mut message, 32, (2 << 32) | 1, (4 << 32) | 3).unwrap();
         set_state_flags(&mut message, XfrmStateFlags::Esn);
         let esn = esn_attr(&message).unwrap();
         assert_eq!((esn.seq, esn.seq_hi), (1, 2));
@@ -508,9 +564,19 @@ mod tests {
     #[test]
     fn large_replay_window_uses_esn_and_rejects_over_limit() {
         let mut message = XfrmStateModifyMessage::default();
-        set_replay_window(&mut message, 128, 0, 0, 0, 0).unwrap();
+        set_replay_window(&mut message, 128, 0, 0).unwrap();
         assert!(esn_attr(&message).is_some());
-        assert!(set_replay_window(&mut message, 4097, 0, 0, 0, 0).is_err());
+        assert!(set_replay_window(&mut message, 4097, 0, 0).is_err());
+    }
+
+    #[test]
+    fn esn_flag_without_replay_window_is_rejected() {
+        let mut message = XfrmStateModifyMessage::default();
+        set_state_flags(&mut message, XfrmStateFlags::Esn);
+        assert!(validate_state_message(&message).is_err());
+
+        set_replay_window(&mut message, 32, 0, 0).unwrap();
+        assert!(validate_state_message(&message).is_ok());
     }
 
     #[test]

@@ -192,15 +192,34 @@ async fn request_builders_validate_inputs() {
         .state()
         .add(v4, v4)
         .unwrap()
-        .replay_window(4097, 0, 0, 0, 0)
+        .replay_window(4097)
         .is_err());
     assert!(handle
         .state()
         .add(v4, v4)
         .unwrap()
-        .replay_window(128, 0, 0, 0, 0)
+        .replay_window(128)
         .is_ok());
-    let _ = XfrmStateFlags::Esn;
+    let mut state = handle
+        .state()
+        .add(v4, v4)
+        .unwrap()
+        .flags(XfrmStateFlags::Esn)
+        .replay_window(64)
+        .unwrap()
+        .replay_inbound_seq((2u64 << 32) | 1)
+        .replay_outbound_seq((4u64 << 32) | 3);
+    let attrs = &state.message_mut().attributes;
+    let esn = attrs
+        .iter()
+        .find_map(|attr| match attr {
+            XfrmAttribute::ReplayEsnValue(esn) => Some(esn),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(esn.replay_window, 64);
+    assert_eq!((esn.seq, esn.seq_hi), (1, 2));
+    assert_eq!((esn.oseq, esn.oseq_hi), (3, 4));
     let _ = XfrmSpdInfoAttribute::SpdHInfo(Default::default());
 }
 
