@@ -4,7 +4,9 @@ use futures::stream::StreamExt;
 use std::net::IpAddr;
 
 use crate::{security_context, selector, try_nl, Error, Handle};
-use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
+use netlink_packet_core::{
+    NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
+};
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyAction, XfrmPolicyDirection,
     XfrmPolicyFlags, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmUserPolicyType, XfrmUserTemplate,
@@ -187,12 +189,7 @@ impl PolicyModifyRequest {
             update,
         } = self;
 
-        let mut req = if update {
-            NetlinkMessage::from(XfrmMessage::UpdatePolicy(message))
-        } else {
-            NetlinkMessage::from(XfrmMessage::NewPolicy(message))
-        };
-        req.header.flags = NLM_F_REQUEST | NLM_F_ACK;
+        let req = request(message, update, true);
 
         let mut response = handle.request(req)?;
 
@@ -210,12 +207,7 @@ impl PolicyModifyRequest {
             update,
         } = self;
 
-        let mut req = if update {
-            NetlinkMessage::from(XfrmMessage::UpdatePolicy(message))
-        } else {
-            NetlinkMessage::from(XfrmMessage::NewPolicy(message))
-        };
-        req.header.flags = NLM_F_REQUEST;
+        let req = request(message, update, false);
 
         handle.notify(req)?;
 
@@ -225,5 +217,68 @@ impl PolicyModifyRequest {
     /// Return a mutable reference to the request message.
     pub fn message_mut(&mut self) -> &mut XfrmPolicyModifyMessage {
         &mut self.message
+    }
+}
+
+fn request(
+    message: XfrmPolicyModifyMessage,
+    update: bool,
+    ack: bool,
+) -> NetlinkMessage<XfrmMessage> {
+    let mut req = if update {
+        NetlinkMessage::from(XfrmMessage::UpdatePolicy(message))
+    } else {
+        NetlinkMessage::from(XfrmMessage::NewPolicy(message))
+    };
+    let mut flags = if update {
+        NLM_F_REQUEST | NLM_F_REPLACE
+    } else {
+        NLM_F_REQUEST | NLM_F_CREATE | NLM_F_EXCL
+    };
+    if ack {
+        flags |= NLM_F_ACK;
+    }
+    req.header.flags = flags;
+    req
+}
+
+#[cfg(test)]
+mod tests {
+    use netlink_packet_core::{
+        NetlinkPayload, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
+    };
+    use netlink_packet_xfrm::{XfrmMessage, XfrmPolicyModifyMessage};
+
+    use super::request;
+
+    #[test]
+    fn add_and_update_requests_set_expected_flags() {
+        let add = request(XfrmPolicyModifyMessage::default(), false, true);
+        let (header, payload) = add.into_parts();
+        assert_eq!(
+            header.flags,
+            NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL
+        );
+        assert!(matches!(
+            payload,
+            NetlinkPayload::InnerMessage(XfrmMessage::NewPolicy(_))
+        ));
+
+        let update = request(XfrmPolicyModifyMessage::default(), true, true);
+        let (header, payload) = update.into_parts();
+        assert_eq!(header.flags, NLM_F_REQUEST | NLM_F_ACK | NLM_F_REPLACE);
+        assert!(matches!(
+            payload,
+            NetlinkPayload::InnerMessage(XfrmMessage::UpdatePolicy(_))
+        ));
+    }
+
+    #[test]
+    fn noack_requests_keep_create_and_replace_flags() {
+        let add = request(XfrmPolicyModifyMessage::default(), false, false);
+        assert_eq!(add.header.flags, NLM_F_REQUEST | NLM_F_CREATE | NLM_F_EXCL);
+
+        let update = request(XfrmPolicyModifyMessage::default(), true, false);
+        assert_eq!(update.header.flags, NLM_F_REQUEST | NLM_F_REPLACE);
     }
 }
