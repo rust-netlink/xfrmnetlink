@@ -2,13 +2,24 @@
 
 //! This crate provides methods to manipulate IPsec tunnel resources (policies, SAs)
 //! via the netlink protocol.
+//!
+//! # Upstream crate re-exports
+//!
+//! The [`packet_core`], [`packet_xfrm`], [`proto`] and [`sys`] modules re-export
+//! the upstream crates whose types are part of this crate's public API.
 
 #![allow(clippy::module_inception)]
+#![allow(clippy::result_large_err)]
+
+pub use netlink_packet_core as packet_core;
+pub use netlink_packet_xfrm as packet_xfrm;
+pub use netlink_proto as proto;
+pub use netlink_proto::sys;
 
 mod connection;
 pub use crate::connection::*;
 
-pub mod constants;
+mod constants;
 pub use crate::constants::*;
 
 mod errors;
