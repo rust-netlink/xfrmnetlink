@@ -33,7 +33,7 @@ async fn main() -> Result<(), Error> {
 }
 
 async fn dump_states(handle: Handle, ca: &StateDumpCliArgs) -> Result<(), Error> {
-    let mut req = handle.state().get_dump();
+    let mut req = handle.state().dump();
 
     if !ca.src_addr.addr().is_unspecified() || !ca.dst_addr.addr().is_unspecified() {
         req = req.address_filter(

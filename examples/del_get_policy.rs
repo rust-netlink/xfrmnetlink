@@ -45,12 +45,12 @@ async fn get_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), Erro
     let mut req = if ca.index.is_some() {
         handle
             .policy()
-            .get_index(ca.index.unwrap())
+            .lookup_index(ca.index.unwrap())
             .direction(ca.direction)
     } else {
         handle
             .policy()
-            .get(
+            .lookup(
                 ca.src_addr.addr(),
                 ca.src_addr.prefix_len(),
                 ca.dst_addr.addr(),

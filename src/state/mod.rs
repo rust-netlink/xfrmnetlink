@@ -9,8 +9,11 @@ pub use self::delete::*;
 mod flush;
 pub use self::flush::*;
 
-mod get;
-pub use self::get::*;
+mod dump;
+pub use self::dump::*;
+
+mod lookup;
+pub use self::lookup::*;
 
 mod handle;
 pub use self::handle::*;

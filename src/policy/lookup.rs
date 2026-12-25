@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: MIT
 
-//use futures::stream::StreamExt;
 use futures::{
     future::{self, Either},
-    stream::{StreamExt, TryStream},
+    stream::{Stream, StreamExt},
     FutureExt,
 };
 use std::net::IpAddr;
 
 use crate::{security_context, try_xfrmnl, Error, Handle};
-use netlink_packet_core::{NetlinkMessage, NLM_F_DUMP, NLM_F_REQUEST};
+use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAttribute, XfrmGetDumpMessage, XfrmIpProtocol, XfrmMark, XfrmMessage,
-    XfrmPolicyDelGetMessage, XfrmPolicyDirection, XfrmPolicyModifyMessage, XfrmPolicyType,
-    XfrmSelector, XfrmUserPolicyType,
+    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage,
+    XfrmPolicyDelGetMessage, XfrmPolicyDirection, XfrmPolicyModifyMessage,
+    XfrmPolicyType, XfrmSelector, XfrmUserPolicyType,
 };
 
-/// A request to get xfrm policies. This is equivalent to the `ip xfrm policy get` command.
+/// A request to look up one xfrm policy. This is equivalent to the
+/// `ip xfrm policy get` command.
+#[derive(Debug, Clone)]
+#[must_use]
 #[non_exhaustive]
-pub struct PolicyGetRequest {
+pub struct PolicyLookupRequest {
     handle: Handle,
     message: XfrmPolicyDelGetMessage,
-    dump: bool,
 }
 
-impl PolicyGetRequest {
+impl PolicyLookupRequest {
     pub(crate) fn new(
         handle: Handle,
         src_addr: IpAddr,
@@ -38,11 +39,7 @@ impl PolicyGetRequest {
             .with_source_prefix(src_addr, src_prefix_len)
             .with_destination_prefix(dst_addr, dst_prefix_len);
 
-        PolicyGetRequest {
-            handle,
-            message,
-            dump: false,
-        }
+        PolicyLookupRequest { handle, message }
     }
 
     pub(crate) fn new_index(handle: Handle, index: u32) -> Self {
@@ -50,21 +47,7 @@ impl PolicyGetRequest {
 
         message.user_policy_id.index = index;
 
-        PolicyGetRequest {
-            handle,
-            message,
-            dump: false,
-        }
-    }
-
-    pub(crate) fn new_dump(handle: Handle) -> Self {
-        let message = XfrmPolicyDelGetMessage::default();
-
-        PolicyGetRequest {
-            handle,
-            message,
-            dump: true,
-        }
+        PolicyLookupRequest { handle, message }
     }
 
     pub fn direction(mut self, direction: impl Into<XfrmPolicyDirection>) -> Self {
@@ -146,37 +129,48 @@ impl PolicyGetRequest {
         self
     }
 
-    /// Execute the request
-    pub fn execute(self) -> impl TryStream<Ok = XfrmPolicyModifyMessage, Error = Error> {
-        let PolicyGetRequest {
-            handle,
-            message,
-            dump,
-        } = self;
+    /// Execute the lookup request.
+    pub fn execute(
+        self,
+    ) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, Error>> + Send {
+        let PolicyLookupRequest { handle, message } = self;
 
-        let mut req = if dump {
-            NetlinkMessage::from(XfrmMessage::GetDumpPolicy(XfrmGetDumpMessage::default()))
-        } else {
-            NetlinkMessage::from(XfrmMessage::GetPolicy(message))
-        };
+        let req = request(message);
 
-        if dump {
-            req.header.flags = NLM_F_REQUEST | NLM_F_DUMP;
-        } else {
-            req.header.flags = NLM_F_REQUEST;
-        }
-
-        // A successful policy Get request returns with a NewPolicy response.
+        // A successful policy lookup returns a NewPolicy response.
         match handle.request(req) {
-            Ok(response) => {
-                Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg?, XfrmMessage::NewPolicy))))
-            }
-            Err(e) => Either::Right(future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream()),
+            Ok(response) => Either::Left(response.map(move |msg| {
+                Ok(try_xfrmnl!(msg?, XfrmMessage::NewPolicy))
+            })),
+            Err(e) => Either::Right(
+                future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream(),
+            ),
         }
     }
 
     /// Return a mutable reference to the request message.
     pub fn message_mut(&mut self) -> &mut XfrmPolicyDelGetMessage {
         &mut self.message
+    }
+}
+
+fn request(message: XfrmPolicyDelGetMessage) -> NetlinkMessage<XfrmMessage> {
+    let mut req = NetlinkMessage::from(XfrmMessage::GetPolicy(message));
+    req.header.flags = NLM_F_REQUEST;
+    req
+}
+
+#[cfg(test)]
+mod tests {
+    use netlink_packet_core::{NLM_F_DUMP, NLM_F_REQUEST};
+    use netlink_packet_xfrm::XfrmPolicyDelGetMessage;
+
+    use super::request;
+
+    #[test]
+    fn lookup_does_not_set_dump() {
+        let req = request(XfrmPolicyDelGetMessage::default());
+        assert_eq!(req.header.flags, NLM_F_REQUEST);
+        assert_eq!(req.header.flags & NLM_F_DUMP, 0);
     }
 }
