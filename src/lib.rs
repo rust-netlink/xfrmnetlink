@@ -78,6 +78,15 @@ pub(crate) fn validate_state_protocol(
     Ok(protocol)
 }
 
+pub(crate) fn replace_attribute(
+    attributes: &mut Vec<netlink_packet_xfrm::XfrmAttribute>,
+    is_same: impl Fn(&netlink_packet_xfrm::XfrmAttribute) -> bool,
+    attribute: netlink_packet_xfrm::XfrmAttribute,
+) {
+    attributes.retain(|attr| !is_same(attr));
+    attributes.push(attribute);
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};

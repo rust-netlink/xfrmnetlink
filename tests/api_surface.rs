@@ -69,6 +69,154 @@ fn error_sources_are_public() {
 
 #[cfg(any(feature = "tokio_socket", feature = "async_io_socket"))]
 #[tokio::test]
+async fn request_setters_replace_single_valued_attributes() {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    use xfrmnetlink::new_connection;
+    use xfrmnetlink::packet_xfrm::{
+        XfrmAttribute, XfrmPolicyType, XfrmSaExtraFlags, XfrmStateProtocol,
+    };
+
+    let (_connection, handle, _) = new_connection().unwrap();
+    let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
+
+    let mut state = handle
+        .state()
+        .add(v4, v4)
+        .unwrap()
+        .ifid(1)
+        .ifid(2)
+        .mark(3, 0xff)
+        .mark(4, 0xffff)
+        .extra_flags(XfrmSaExtraFlags::DontEncapDscp)
+        .extra_flags(XfrmSaExtraFlags::OseqMayWrap)
+        .output_mark(1, 1)
+        .output_mark(2, 2)
+        .security_context(b"a")
+        .unwrap()
+        .security_context(b"b")
+        .unwrap()
+        .tfc_pad_length(1)
+        .tfc_pad_length(2);
+    let attrs = &state.message_mut().attributes;
+    assert_eq!(attrs.len(), 7);
+    assert_eq!(
+        attrs
+            .iter()
+            .filter(|attr| matches!(attr, XfrmAttribute::IfId(_)))
+            .count(),
+        1
+    );
+    assert!(attrs
+        .iter()
+        .any(|attr| matches!(attr, XfrmAttribute::IfId(2))));
+    assert!(attrs.iter().any(|attr| matches!(
+        attr,
+        XfrmAttribute::Mark(mark) if mark.value == 4 && mark.mask == 0xffff
+    )));
+    assert!(attrs.iter().any(|attr| matches!(
+        attr,
+        XfrmAttribute::SaExtraFlags(flags)
+            if *flags == XfrmSaExtraFlags::OseqMayWrap
+    )));
+    assert!(attrs
+        .iter()
+        .any(|attr| matches!(attr, XfrmAttribute::SetMark(2))));
+    assert!(attrs
+        .iter()
+        .any(|attr| matches!(attr, XfrmAttribute::SetMarkMask(2))));
+    assert!(attrs.iter().any(|attr| matches!(
+        attr,
+        XfrmAttribute::SecurityContext(ctx) if ctx.context() == b"b"
+    )));
+    assert!(attrs
+        .iter()
+        .any(|attr| matches!(attr, XfrmAttribute::TfcPadding(2))));
+
+    let mut cleared = handle
+        .state()
+        .add(v4, v4)
+        .unwrap()
+        .output_mark(1, 1)
+        .output_mark(0, 0);
+    assert!(
+        !cleared.message_mut().attributes.iter().any(|attr| matches!(
+            attr,
+            XfrmAttribute::SetMark(_) | XfrmAttribute::SetMarkMask(_)
+        ))
+    );
+
+    let mut policy = handle
+        .policy()
+        .add(v4, 24, v4, 24)
+        .unwrap()
+        .ptype(XfrmPolicyType::Main)
+        .ptype(XfrmPolicyType::Sub)
+        .ifid(1)
+        .ifid(2)
+        .mark(1, 1)
+        .mark(2, 2)
+        .security_context(b"a")
+        .unwrap()
+        .security_context(b"b")
+        .unwrap();
+    let attrs = &policy.message_mut().attributes;
+    assert_eq!(attrs.len(), 4);
+    assert_eq!(
+        attrs
+            .iter()
+            .filter(|attr| matches!(attr, XfrmAttribute::PolicyType(_)))
+            .count(),
+        1
+    );
+    assert!(attrs.iter().any(|attr| matches!(
+        attr,
+        XfrmAttribute::PolicyType(ptype) if ptype.policy_type == XfrmPolicyType::Sub
+    )));
+
+    let mut delete = handle
+        .state()
+        .delete(v4, v4, XfrmStateProtocol::Esp, 1)
+        .unwrap()
+        .mark(1, 1)
+        .mark(2, 2);
+    assert_eq!(
+        delete
+            .message_mut()
+            .attributes
+            .iter()
+            .filter(|attr| matches!(attr, XfrmAttribute::Mark(_)))
+            .count(),
+        1
+    );
+
+    let mut alloc = handle
+        .state()
+        .alloc_spi(v4, v4)
+        .unwrap()
+        .mark(1, 1)
+        .mark(2, 2)
+        .ifid(1)
+        .ifid(2);
+    let attrs = &alloc.message_mut().attributes;
+    assert_eq!(
+        attrs
+            .iter()
+            .filter(|attr| matches!(attr, XfrmAttribute::Mark(_)))
+            .count(),
+        1
+    );
+    assert_eq!(
+        attrs
+            .iter()
+            .filter(|attr| matches!(attr, XfrmAttribute::IfId(_)))
+            .count(),
+        1
+    );
+}
+
+#[cfg(any(feature = "tokio_socket", feature = "async_io_socket"))]
+#[tokio::test]
 async fn request_builders_validate_inputs() {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
