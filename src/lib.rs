@@ -53,6 +53,30 @@ pub(crate) fn selector(
         .map_err(Error::Encode)
 }
 
+/// Check what `XfrmSelector::new()` ensures, as callers can also create and
+/// modify selectors without it.
+pub(crate) fn validate_selector(
+    selector: netlink_packet_xfrm::XfrmSelector,
+) -> Result<netlink_packet_xfrm::XfrmSelector, Error> {
+    let max_prefix_len = match selector.family {
+        netlink_packet_xfrm::XfrmAddressFamily::Inet => 32,
+        netlink_packet_xfrm::XfrmAddressFamily::Inet6 => 128,
+        _ => {
+            return Err(Error::Encode(netlink_packet_core::EncodeError::new(
+                netlink_packet_core::EncodeErrorKind::InvalidValue,
+                "XFRM selectors require an IPv4 or IPv6 address family",
+            )))
+        }
+    };
+    if selector.prefixlen_s > max_prefix_len || selector.prefixlen_d > max_prefix_len {
+        return Err(Error::Encode(netlink_packet_core::EncodeError::new(
+            netlink_packet_core::EncodeErrorKind::InvalidValue,
+            "XFRM selector prefix length exceeds the address length",
+        )));
+    }
+    Ok(selector)
+}
+
 pub(crate) fn validate_address_pair(
     src_addr: std::net::IpAddr,
     dst_addr: std::net::IpAddr,
@@ -87,10 +111,11 @@ pub(crate) fn replace_attribute(
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-    use netlink_packet_xfrm::XfrmStateProtocol;
+    use netlink_packet_xfrm::{XfrmSelector, XfrmStateProtocol};
 
     use super::{
-        security_context, selector, validate_address_pair, validate_state_protocol, Error,
+        security_context, selector, validate_address_pair, validate_selector,
+        validate_state_protocol, Error,
     };
 
     #[test]
@@ -110,6 +135,26 @@ mod tests {
         assert!(matches!(selector(v4, 24, v6, 64), Err(Error::Encode(_))));
         assert!(matches!(selector(v4, 33, v4, 24), Err(Error::Encode(_))));
         assert!(selector(v4, 24, v4, 24).is_ok());
+    }
+
+    #[test]
+    fn validate_selector_checks_modified_selectors() {
+        let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
+        let v6: IpAddr = Ipv6Addr::LOCALHOST.into();
+
+        assert!(validate_selector(XfrmSelector::default()).is_err());
+        for (addr, max) in [(v4, 32), (v6, 128)] {
+            let valid = selector(addr, max, addr, max).unwrap();
+            assert_eq!(validate_selector(valid).unwrap(), valid);
+
+            let mut invalid = valid;
+            invalid.prefixlen_s = max + 1;
+            assert!(matches!(validate_selector(invalid), Err(Error::Encode(_))));
+
+            let mut invalid = valid;
+            invalid.prefixlen_d = max + 1;
+            assert!(matches!(validate_selector(invalid), Err(Error::Encode(_))));
+        }
     }
 
     #[test]

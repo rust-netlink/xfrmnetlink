@@ -4,15 +4,15 @@ use futures::stream::StreamExt;
 use std::net::IpAddr;
 
 use crate::{
-    replace_attribute, security_context, selector, try_nl, validate_address_pair,
-    validate_state_protocol, Error, Handle,
+    replace_attribute, security_context, try_nl, validate_address_pair, validate_state_protocol,
+    Error, Handle,
 };
 use netlink_packet_core::{
     NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
 };
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmMode, XfrmPolicyAction,
-    XfrmPolicyDirection, XfrmPolicyFlags, XfrmPolicyModifyMessage, XfrmPolicyType,
+    XfrmPolicyDirection, XfrmPolicyFlags, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmSelector,
     XfrmStateProtocol, XfrmUserPolicyType, XfrmUserTemplate,
 };
 
@@ -27,24 +27,16 @@ pub struct PolicyModifyRequest {
 }
 
 impl PolicyModifyRequest {
-    pub(crate) fn new(
-        handle: Handle,
-        update: bool,
-        src_addr: IpAddr,
-        src_prefix_len: u8,
-        dst_addr: IpAddr,
-        dst_prefix_len: u8,
-    ) -> Result<Self, Error> {
+    pub(crate) fn new(handle: Handle, update: bool, selector: XfrmSelector) -> Self {
         let mut message = XfrmPolicyModifyMessage::default();
 
-        message.user_policy_info.selector =
-            selector(src_addr, src_prefix_len, dst_addr, dst_prefix_len)?;
+        message.user_policy_info.selector = selector;
 
-        Ok(PolicyModifyRequest {
+        PolicyModifyRequest {
             handle,
             message,
             update,
-        })
+        }
     }
 
     /// Set the policy direction (`in`, `out`, or `forward`).

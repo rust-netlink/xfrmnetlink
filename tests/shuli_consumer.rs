@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use xfrmnetlink::new_connection;
 use xfrmnetlink::packet_xfrm::{
     XfrmAttribute, XfrmEncapType, XfrmIpProtocol, XfrmMode, XfrmPolicyAction, XfrmPolicyDirection,
-    XfrmSaDirection, XfrmStateFlags, XfrmStateProtocol, XfrmUserTemplate,
+    XfrmSaDirection, XfrmSelector, XfrmStateFlags, XfrmStateProtocol, XfrmUserTemplate,
 };
 
 #[tokio::test]
@@ -157,4 +157,34 @@ async fn builds_shuli_state_and_policy_requests() {
     assert_eq!(selector.sport_mask, 0);
     assert_eq!(selector.dport, 443);
     assert_eq!(selector.dport_mask, u16::MAX);
+}
+
+#[tokio::test]
+async fn reuses_stored_selector_for_all_requests() {
+    let (_connection, handle, _) = new_connection().unwrap();
+    let local = Ipv4Addr::new(10, 1, 0, 0);
+    let remote = Ipv4Addr::new(10, 2, 0, 0);
+    let mut selector = XfrmSelector::new(local, 24, remote, 24)
+        .unwrap()
+        .with_protocol(6u8)
+        .with_destination_port(443);
+    selector.sport = 1024;
+    selector.sport_mask = 0xfc00;
+
+    let mut add = handle.policy().add_with_selector(selector).unwrap();
+    assert_eq!(add.message_mut().user_policy_info.selector, selector);
+    let mut update = handle.policy().update_with_selector(selector).unwrap();
+    assert_eq!(update.message_mut().user_policy_info.selector, selector);
+    let mut lookup = handle.policy().lookup_with_selector(selector).unwrap();
+    assert_eq!(lookup.message_mut().user_policy_id.selector, selector);
+    let mut delete = handle.policy().delete_with_selector(selector).unwrap();
+    assert_eq!(delete.message_mut().user_policy_id.selector, selector);
+
+    let mut state = handle
+        .state()
+        .add(local.into(), remote.into())
+        .unwrap()
+        .selector(selector)
+        .unwrap();
+    assert_eq!(state.message_mut().user_sa_info.selector, selector);
 }
