@@ -9,12 +9,13 @@ use netlink_proto::NetlinkProtoError;
 /// Errors returned by XFRM netlink requests.
 #[derive(Debug, Error)]
 #[non_exhaustive]
-#[allow(clippy::large_enum_variant)]
 pub enum Error {
     /// The kernel replied with a message type that was not expected for the
     /// request.
+    ///
+    /// The message is boxed to keep `Error` small enough to return by value.
     #[error("Received an unexpected message {0:?}")]
-    UnexpectedMessage(NetlinkMessage<XfrmMessage>),
+    UnexpectedMessage(Box<NetlinkMessage<XfrmMessage>>),
 
     /// The kernel replied with a netlink error message.
     #[error("Received a netlink error message {0}")]

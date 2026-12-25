@@ -20,15 +20,15 @@ macro_rules! try_xfrmnl {
                         return Err(Error::NetlinkDumpError(code));
                     }
                 }
-                return Err(Error::UnexpectedMessage(NetlinkMessage::new(
+                return Err(Error::UnexpectedMessage(Box::new(NetlinkMessage::new(
                     header,
                     NetlinkPayload::Done(done),
-                )));
+                ))));
             }
             payload => {
-                return Err(Error::UnexpectedMessage(NetlinkMessage::new(
+                return Err(Error::UnexpectedMessage(Box::new(NetlinkMessage::new(
                     header, payload,
-                )))
+                ))))
             }
         }
     }};
@@ -59,9 +59,9 @@ macro_rules! try_nl {
             }
             NetlinkPayload::Noop => {}
             payload => {
-                return Err(Error::UnexpectedMessage(NetlinkMessage::new(
+                return Err(Error::UnexpectedMessage(Box::new(NetlinkMessage::new(
                     header, payload,
-                )))
+                ))))
             }
         }
     }};

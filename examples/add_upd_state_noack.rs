@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-#![allow(clippy::result_large_err)]
-
 use futures::stream::StreamExt;
 use netlink_packet_core::NetlinkPayload;
 use netlink_proto::sys::{AsyncSocket, SocketAddr};
