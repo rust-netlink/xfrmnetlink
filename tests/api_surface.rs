@@ -30,6 +30,41 @@ fn upstream_modules_are_reexported() {
     }
 }
 
+/// Downstream crates may depend on `xfrmnetlink` alone, so the exported macros
+/// must not name the upstream crates.
+mod macros_without_upstream_crates {
+    // Hide the upstream crates that this package itself depends on.
+    mod netlink_packet_core {}
+    mod netlink_packet_xfrm {}
+
+    use xfrmnetlink::packet_core::NetlinkMessage;
+    use xfrmnetlink::packet_xfrm::{XfrmMessage, XfrmStateModifyMessage};
+    use xfrmnetlink::{try_nl, try_xfrmnl, Error};
+
+    fn unwrap_new_sa(
+        msg: Result<NetlinkMessage<XfrmMessage>, Error>,
+    ) -> Result<XfrmStateModifyMessage, Error> {
+        Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))
+    }
+
+    fn check_ack(msg: Result<NetlinkMessage<XfrmMessage>, Error>) -> Result<(), Error> {
+        try_nl!(msg);
+        Ok(())
+    }
+
+    #[test]
+    fn exported_macros_use_reexported_types() {
+        let state = XfrmStateModifyMessage::default();
+        let msg = NetlinkMessage::from(XfrmMessage::NewSa(state.clone()));
+
+        assert_eq!(unwrap_new_sa(Ok(msg.clone())).unwrap(), state);
+        assert!(matches!(
+            check_ack(Ok(msg)),
+            Err(Error::UnexpectedMessage(_))
+        ));
+    }
+}
+
 #[test]
 fn request_types_implement_debug_and_clone() {
     fn assert_traits<T: Debug + Clone>() {}
