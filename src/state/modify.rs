@@ -287,12 +287,22 @@ impl StateModifyRequest {
         self
     }
 
-    /// Configure the replay window size.
+    /// Configure the replay window size in packets.
     ///
     /// The size must not exceed the kernel limit of 4096 packets for
     /// `XFRMA_REPLAY_ESN_VAL`. Legacy or ESN replay attributes are
     /// selected from the size, the sequence values, and
     /// [`XfrmStateFlags::Esn`].
+    ///
+    /// The legacy window holds up to 32 packets, so larger windows
+    /// automatically use `XFRMA_REPLAY_ESN_VAL`. Despite its name, this does
+    /// not enable extended sequence numbers: without
+    /// [`XfrmStateFlags::Esn`], the kernel uses its bitmap mode
+    /// (`XFRM_REPLAY_MODE_BMP`), which keeps 32-bit sequence numbers.
+    ///
+    /// The kernel accepts `XFRMA_REPLAY_ESN_VAL` for AH and ESP states only.
+    /// It also reports the window size of such a state in this attribute,
+    /// while `user_sa_info.replay_window` is zero.
     pub fn replay_window(mut self, size: u32) -> Result<Self, Error> {
         XfrmReplayEsn::new(size).map_err(Error::Encode)?;
         self.replay.configured = true;
