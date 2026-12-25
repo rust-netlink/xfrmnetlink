@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: MIT
+
+//! Guards the crate's public API surface.
+
+#![allow(unused_imports)]
+
+use std::fmt::Debug;
+
+#[test]
+fn crate_root_types_are_nameable() {
+    use xfrmnetlink::{
+        Error, Handle, PolicyDeleteRequest, PolicyDumpRequest, PolicyFlushRequest,
+        PolicyGetDefaultRequest, PolicyGetSpdInfoRequest, PolicyHandle, PolicyLookupRequest,
+        PolicyModifyRequest, PolicySetDefaultRequest, PolicySetSpdInfoRequest,
+        StateAllocSpiRequest, StateDeleteRequest, StateDumpRequest, StateFlushRequest,
+        StateGetSadInfoRequest, StateHandle, StateLookupRequest, StateModifyRequest, AUTH_ALG_NULL,
+        COMP_ALG_DEFLATE, ENC_ALG_NULL,
+    };
+}
+
+#[test]
+fn upstream_modules_are_reexported() {
+    let _: Option<xfrmnetlink::packet_core::NetlinkMessage<xfrmnetlink::packet_xfrm::XfrmMessage>> =
+        None;
+    let _: Option<xfrmnetlink::packet_xfrm::XfrmMessage> = None;
+    fn _accept_socket<S: xfrmnetlink::sys::AsyncSocket>() {}
+    fn _accept_connection<S: xfrmnetlink::sys::AsyncSocket>(
+        _conn: xfrmnetlink::proto::Connection<xfrmnetlink::packet_xfrm::XfrmMessage, S>,
+    ) {
+    }
+}
+
+#[test]
+fn request_types_implement_debug_and_clone() {
+    fn assert_traits<T: Debug + Clone>() {}
+
+    assert_traits::<xfrmnetlink::PolicyDeleteRequest>();
+    assert_traits::<xfrmnetlink::PolicyDumpRequest>();
+    assert_traits::<xfrmnetlink::PolicyFlushRequest>();
+    assert_traits::<xfrmnetlink::PolicyGetDefaultRequest>();
+    assert_traits::<xfrmnetlink::PolicyGetSpdInfoRequest>();
+    assert_traits::<xfrmnetlink::PolicyLookupRequest>();
+    assert_traits::<xfrmnetlink::PolicyModifyRequest>();
+    assert_traits::<xfrmnetlink::PolicySetDefaultRequest>();
+    assert_traits::<xfrmnetlink::PolicySetSpdInfoRequest>();
+    assert_traits::<xfrmnetlink::StateAllocSpiRequest>();
+    assert_traits::<xfrmnetlink::StateDeleteRequest>();
+    assert_traits::<xfrmnetlink::StateDumpRequest>();
+    assert_traits::<xfrmnetlink::StateFlushRequest>();
+    assert_traits::<xfrmnetlink::StateGetSadInfoRequest>();
+    assert_traits::<xfrmnetlink::StateLookupRequest>();
+    assert_traits::<xfrmnetlink::StateModifyRequest>();
+}
+
+#[test]
+fn error_sources_are_public() {
+    use netlink_proto::NetlinkProtoError;
+
+    use xfrmnetlink::packet_core::{EncodeError, ErrorMessage};
+    use xfrmnetlink::Error;
+
+    let err = Error::NetlinkError(ErrorMessage::new(-22, Vec::new(), Vec::new()));
+    assert!(std::error::Error::source(&err).is_some());
+    let err = Error::NetlinkProtoError(NetlinkProtoError::ConnectionClosed);
+    assert!(std::error::Error::source(&err).is_some());
+    let err = Error::Encode(EncodeError::too_large("attribute"));
+    assert!(std::error::Error::source(&err).is_some());
+}
+
+#[cfg(any(feature = "tokio_socket", feature = "async_io_socket"))]
+#[tokio::test]
+async fn request_builders_validate_inputs() {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    use xfrmnetlink::packet_xfrm::{
+        XfrmAddressFamily, XfrmAttribute, XfrmPolicyDirection, XfrmSpdInfoAttribute,
+        XfrmStateFilterProtocol, XfrmStateFlags, XfrmStateProtocol,
+    };
+    use xfrmnetlink::{new_connection, Error};
+
+    let (_connection, handle, _) = new_connection().unwrap();
+    let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
+    let v6: IpAddr = Ipv6Addr::LOCALHOST.into();
+
+    assert!(matches!(
+        handle.policy().add(v4, 24, v6, 64),
+        Err(Error::Encode(_))
+    ));
+    assert!(matches!(
+        handle.policy().lookup(v4, 24, v6, 64),
+        Err(Error::Encode(_))
+    ));
+    assert!(matches!(handle.state().add(v4, v6), Err(Error::Encode(_))));
+    assert!(matches!(
+        handle.state().lookup(v4, v6),
+        Err(Error::Encode(_))
+    ));
+
+    let mut req = handle
+        .policy()
+        .add(v4, 24, v4, 24)
+        .unwrap()
+        .direction(XfrmPolicyDirection::Out);
+    assert_eq!(
+        req.message_mut().user_policy_info.direction,
+        XfrmPolicyDirection::Out
+    );
+    assert_eq!(
+        req.message_mut().user_policy_info.selector.family,
+        XfrmAddressFamily::Inet
+    );
+    assert!(handle
+        .state()
+        .add(v4, v4)
+        .unwrap()
+        .security_context(&[b'a'; 256])
+        .is_err());
+
+    let mut dump = handle
+        .state()
+        .dump()
+        .address_filter(v4, 24, v4, 24)
+        .unwrap()
+        .address_filter(v4, 16, v4, 16)
+        .unwrap()
+        .protocol(XfrmStateFilterProtocol::Esp);
+    let attrs = &dump.message_mut().attributes;
+    assert_eq!(
+        attrs
+            .iter()
+            .filter(|attr| matches!(attr, XfrmAttribute::AddressFilter(_)))
+            .count(),
+        1
+    );
+    assert!(attrs
+        .iter()
+        .any(|attr| matches!(attr, XfrmAttribute::Protocol(XfrmStateFilterProtocol::Esp))));
+
+    assert!(handle
+        .state()
+        .dump()
+        .address_filter(v4, 24, v6, 64)
+        .is_err());
+
+    let alloc = handle.state().alloc_spi(v4, v4).unwrap();
+    assert!(alloc.protocol(XfrmStateProtocol::Comp).is_ok());
+    assert!(handle
+        .state()
+        .alloc_spi(v4, v4)
+        .unwrap()
+        .protocol(XfrmStateProtocol::Comp)
+        .unwrap()
+        .spi_range(0x100, 0x20000)
+        .is_err());
+
+    assert!(handle.policy().set_spdinfo().hthresh4(33, 1).is_err());
+    assert!(handle.policy().set_spdinfo().hthresh6(129, 1).is_err());
+    assert!(handle
+        .state()
+        .add(v4, v4)
+        .unwrap()
+        .replay_window(4097, 0, 0, 0, 0)
+        .is_err());
+    assert!(handle
+        .state()
+        .add(v4, v4)
+        .unwrap()
+        .replay_window(128, 0, 0, 0, 0)
+        .is_ok());
+    let _ = XfrmStateFlags::Esn;
+    let _ = XfrmSpdInfoAttribute::SpdHInfo(Default::default());
+}
+
+fn rust_sources() -> Vec<(std::path::PathBuf, String)> {
+    fn collect(dir: &std::path::Path, paths: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("read source directory") {
+            let path = entry.expect("read source entry").path();
+            if path.is_dir() {
+                collect(&path, paths);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                paths.push(path);
+            }
+        }
+    }
+
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut paths = Vec::new();
+    collect(&src, &mut paths);
+    paths.sort();
+
+    paths
+        .into_iter()
+        .map(|path| {
+            let source = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            (path, source)
+        })
+        .collect()
+}
+
+fn has_attribute_before(lines: &[&str], index: usize, attribute: &str) -> bool {
+    for line in lines[..index].iter().rev() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        if trimmed == attribute {
+            return true;
+        }
+        if trimmed.starts_with("pub ") || trimmed.ends_with('}') || trimmed.ends_with(';') {
+            return false;
+        }
+    }
+    false
+}
+
+#[test]
+fn public_requests_are_must_use() {
+    let mut missing = Vec::new();
+
+    for (path, source) in rust_sources() {
+        let lines: Vec<&str> = source.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            let trimmed = line.trim();
+            let Some(rest) = trimmed.strip_prefix("pub struct ") else {
+                continue;
+            };
+            let name = rest
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+                .unwrap_or("");
+            if !name.ends_with("Request") || has_attribute_before(&lines, index, "#[must_use]") {
+                continue;
+            }
+            missing.push(format!("{}:{} `{name}`", path.display(), index + 1));
+        }
+    }
+
+    assert!(
+        missing.is_empty(),
+        "public request types must be `#[must_use]`: {:?}",
+        missing
+    );
+}
+
+#[test]
+fn public_enums_are_non_exhaustive() {
+    let mut missing = Vec::new();
+
+    for (path, source) in rust_sources() {
+        let lines: Vec<&str> = source.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            let trimmed = line.trim();
+            let Some(rest) = trimmed.strip_prefix("pub enum ") else {
+                continue;
+            };
+            let name = rest
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+                .unwrap_or("");
+            if !has_attribute_before(&lines, index, "#[non_exhaustive]") {
+                missing.push(format!("{}:{} `{name}`", path.display(), index + 1));
+            }
+        }
+    }
+
+    assert!(
+        missing.is_empty(),
+        "public enums must be #[non_exhaustive]: {:?}",
+        missing
+    );
+}
+
+#[test]
+fn internal_modules_are_not_exposed_as_pub_mod() {
+    let public_modules: Vec<&str> = include_str!("../src/lib.rs")
+        .lines()
+        .map(str::trim)
+        .filter_map(|line| line.strip_prefix("pub mod "))
+        .map(|module| module.trim_end_matches(';').trim())
+        .collect();
+
+    assert!(
+        public_modules.is_empty(),
+        "internal modules must stay private; re-export public items from the crate root: {:?}",
+        public_modules
+    );
+}
