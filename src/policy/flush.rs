@@ -2,7 +2,7 @@
 
 use futures::stream::StreamExt;
 
-use crate::{try_nl, Error, Handle};
+use crate::{replace_attribute, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmMessage, XfrmPolicyFlushMessage, XfrmPolicyType, XfrmUserPolicyType,
@@ -28,11 +28,11 @@ impl PolicyFlushRequest {
     // The kernel doesn't like specifying an attribute of
     // XFRM_POLICY_TYPE_ANY (it returns -EINVAL).
     pub fn ptype(mut self, ptype: impl Into<XfrmPolicyType>) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::PolicyType(XfrmUserPolicyType::new(
-                ptype.into(),
-            )));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::PolicyType(_)),
+            XfrmAttribute::PolicyType(XfrmUserPolicyType::new(ptype.into())),
+        );
         self
     }
 

@@ -3,7 +3,7 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{security_context, selector, try_nl, Error, Handle};
+use crate::{replace_attribute, security_context, selector, try_nl, Error, Handle};
 use netlink_packet_core::{
     EncodeError, EncodeErrorKind, NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL,
     NLM_F_REPLACE, NLM_F_REQUEST,
@@ -64,9 +64,16 @@ impl StateModifyRequest {
     pub fn authentication(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
         let alg_auth = XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
 
-        self.message
-            .attributes
-            .push(XfrmAttribute::AuthenticationAlg(alg_auth));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| {
+                matches!(
+                    attr,
+                    XfrmAttribute::AuthenticationAlg(_) | XfrmAttribute::AuthenticationAlgTrunc(_)
+                )
+            },
+            XfrmAttribute::AuthenticationAlg(alg_auth),
+        );
         Ok(self)
     }
 
@@ -78,27 +85,43 @@ impl StateModifyRequest {
     ) -> Result<Self, Error> {
         let alg_auth = XfrmAlgAuth::new(alg_name, key, trunc_len).map_err(Error::Encode)?;
 
-        self.message
-            .attributes
-            .push(XfrmAttribute::AuthenticationAlgTrunc(alg_auth));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| {
+                matches!(
+                    attr,
+                    XfrmAttribute::AuthenticationAlg(_) | XfrmAttribute::AuthenticationAlgTrunc(_)
+                )
+            },
+            XfrmAttribute::AuthenticationAlgTrunc(alg_auth),
+        );
         Ok(self)
     }
 
     pub fn compression(mut self, alg_name: &str) -> Result<Self, Error> {
         let alg_comp = XfrmAlg::new(alg_name, &[]).map_err(Error::Encode)?;
 
-        self.message
-            .attributes
-            .push(XfrmAttribute::CompressionAlg(alg_comp));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::CompressionAlg(_)),
+            XfrmAttribute::CompressionAlg(alg_comp),
+        );
         Ok(self)
     }
 
     pub fn encryption(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
         let alg_enc = XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
 
-        self.message
-            .attributes
-            .push(XfrmAttribute::EncryptionAlg(alg_enc));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| {
+                matches!(
+                    attr,
+                    XfrmAttribute::EncryptionAlg(_) | XfrmAttribute::EncryptionAlgAead(_)
+                )
+            },
+            XfrmAttribute::EncryptionAlg(alg_enc),
+        );
         Ok(self)
     }
 
@@ -111,9 +134,16 @@ impl StateModifyRequest {
     ) -> Result<Self, Error> {
         let alg_enc = XfrmAlgAead::new(alg_name, key, icv_len).map_err(Error::Encode)?;
 
-        self.message
-            .attributes
-            .push(XfrmAttribute::EncryptionAlgAead(alg_enc));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| {
+                matches!(
+                    attr,
+                    XfrmAttribute::EncryptionAlg(_) | XfrmAttribute::EncryptionAlgAead(_)
+                )
+            },
+            XfrmAttribute::EncryptionAlgAead(alg_enc),
+        );
         Ok(self)
     }
 
@@ -139,41 +169,70 @@ impl StateModifyRequest {
         self
     }
     pub fn extra_flags(mut self, flags: XfrmSaExtraFlags) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::SaExtraFlags(flags));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::SaExtraFlags(_)),
+            XfrmAttribute::SaExtraFlags(flags),
+        );
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
-        self.message
-            .attributes
-            .push(XfrmAttribute::SecurityContext(security_context(secctx)?));
+        let secctx = security_context(secctx)?;
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::SecurityContext(_)),
+            XfrmAttribute::SecurityContext(secctx),
+        );
         Ok(self)
     }
     pub fn ifid(mut self, ifid: u32) -> Self {
-        self.message.attributes.push(XfrmAttribute::IfId(ifid));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::IfId(_)),
+            XfrmAttribute::IfId(ifid),
+        );
         self
     }
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::Mark(XfrmMark::new(mark, mask)));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::Mark(_)),
+            XfrmAttribute::Mark(XfrmMark::new(mark, mask)),
+        );
         self
     }
     pub fn output_mark(mut self, mark: u32, mask: u32) -> Self {
         if mark > 0 {
-            self.message.attributes.push(XfrmAttribute::SetMark(mark));
-        }
-        if mask > 0 {
+            replace_attribute(
+                &mut self.message.attributes,
+                |attr| matches!(attr, XfrmAttribute::SetMark(_)),
+                XfrmAttribute::SetMark(mark),
+            );
+        } else {
             self.message
                 .attributes
-                .push(XfrmAttribute::SetMarkMask(mask));
+                .retain(|attr| !matches!(attr, XfrmAttribute::SetMark(_)));
+        }
+        if mask > 0 {
+            replace_attribute(
+                &mut self.message.attributes,
+                |attr| matches!(attr, XfrmAttribute::SetMarkMask(_)),
+                XfrmAttribute::SetMarkMask(mask),
+            );
+        } else {
+            self.message
+                .attributes
+                .retain(|attr| !matches!(attr, XfrmAttribute::SetMarkMask(_)));
         }
         self
     }
     // Traffic Flow Confidentiality padding
     pub fn tfc_pad_length(mut self, len: u32) -> Self {
-        self.message.attributes.push(XfrmAttribute::TfcPadding(len));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::TfcPadding(_)),
+            XfrmAttribute::TfcPadding(len),
+        );
         self
     }
 
@@ -315,27 +374,31 @@ impl StateModifyRequest {
     ) -> Self {
         let encap_tmpl = XfrmEncapTmpl::new(encap_type.into(), src_port, dst_port, outside_addr);
 
-        self.message
-            .attributes
-            .push(XfrmAttribute::EncapsulationTemplate(encap_tmpl));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::EncapsulationTemplate(_)),
+            XfrmAttribute::EncapsulationTemplate(encap_tmpl),
+        );
         self
     }
 
     // only used for routing protocols (xfrm proto route2 & hao)
     pub fn care_of_address(mut self, co_addr: IpAddr) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::CareOfAddress(XfrmAddress::from(co_addr)));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::CareOfAddress(_)),
+            XfrmAttribute::CareOfAddress(XfrmAddress::from(co_addr)),
+        );
         self
     }
 
     // flags can be XfrmOffloadFlags::Ipv6 or XfrmOffloadFlags::Inbound
     pub fn offload_device(mut self, id: u32, flags: XfrmOffloadFlags) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::OffloadDevice(XfrmUserOffloadDev::new(
-                id as i32, flags,
-            )));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::OffloadDevice(_)),
+            XfrmAttribute::OffloadDevice(XfrmUserOffloadDev::new(id as i32, flags)),
+        );
         self
     }
 

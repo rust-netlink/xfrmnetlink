@@ -7,7 +7,9 @@ use futures::{
 };
 use std::net::IpAddr;
 
-use crate::{try_xfrmnl, validate_address_pair, validate_state_protocol, Error, Handle};
+use crate::{
+    replace_attribute, try_xfrmnl, validate_address_pair, validate_state_protocol, Error, Handle,
+};
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAddress, XfrmAttribute, XfrmMark, XfrmMessage, XfrmStateDelGetMessage,
@@ -48,9 +50,11 @@ impl StateLookupRequest {
     // is set in such a way that it doesn't cover the mark, a full flush
     // may be needed to delete it.
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::Mark(XfrmMark::new(mark, mask)));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::Mark(_)),
+            XfrmAttribute::Mark(XfrmMark::new(mark, mask)),
+        );
         self
     }
 

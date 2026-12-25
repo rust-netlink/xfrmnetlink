@@ -3,7 +3,7 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{security_context, selector, try_nl, Error, Handle};
+use crate::{replace_attribute, security_context, selector, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyDelGetMessage,
@@ -49,17 +49,20 @@ impl PolicyDeleteRequest {
     }
 
     pub fn ptype(mut self, ptype: impl Into<XfrmPolicyType>) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::PolicyType(XfrmUserPolicyType::new(
-                ptype.into(),
-            )));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::PolicyType(_)),
+            XfrmAttribute::PolicyType(XfrmUserPolicyType::new(ptype.into())),
+        );
         self
     }
     pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
-        self.message
-            .attributes
-            .push(XfrmAttribute::SecurityContext(security_context(secctx)?));
+        let secctx = security_context(secctx)?;
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::SecurityContext(_)),
+            XfrmAttribute::SecurityContext(secctx),
+        );
         Ok(self)
     }
 
@@ -76,13 +79,19 @@ impl PolicyDeleteRequest {
         self
     }
     pub fn ifid(mut self, ifid: u32) -> Self {
-        self.message.attributes.push(XfrmAttribute::IfId(ifid));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::IfId(_)),
+            XfrmAttribute::IfId(ifid),
+        );
         self
     }
     pub fn mark(mut self, mark: u32, mask: u32) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::Mark(XfrmMark::new(mark, mask)));
+        replace_attribute(
+            &mut self.message.attributes,
+            |attr| matches!(attr, XfrmAttribute::Mark(_)),
+            XfrmAttribute::Mark(XfrmMark::new(mark, mask)),
+        );
         self
     }
 
