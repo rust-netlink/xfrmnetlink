@@ -52,7 +52,10 @@ impl StateDumpRequest {
         Ok(self)
     }
 
-    /// Restrict the dump to states of the given transform protocol.
+    /// Restrict the dump to states matching a transform protocol filter.
+    ///
+    /// [`XfrmStateFilterProtocol::IpsecAny`] matches AH, ESP, and IPComp
+    /// states.
     pub fn protocol(mut self, protocol: impl Into<XfrmStateFilterProtocol>) -> Self {
         set_protocol(&mut self.message, protocol.into());
         self

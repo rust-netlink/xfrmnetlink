@@ -92,9 +92,42 @@ async fn request_builders_validate_inputs() {
     ));
     assert!(matches!(handle.state().add(v4, v6), Err(Error::Encode(_))));
     assert!(matches!(
-        handle.state().lookup(v4, v6),
+        handle.state().lookup(v4, v6, XfrmStateProtocol::Esp, 1),
         Err(Error::Encode(_))
     ));
+    assert!(matches!(
+        handle.state().lookup(v4, v4, XfrmStateProtocol::Unspec, 1),
+        Err(Error::Encode(_))
+    ));
+    assert!(matches!(
+        handle.state().delete(v4, v4, XfrmStateProtocol::Unspec, 1),
+        Err(Error::Encode(_))
+    ));
+    assert!(handle
+        .state()
+        .lookup(v4, v4, XfrmStateProtocol::Esp, 0x1234)
+        .is_ok());
+    assert!(handle
+        .state()
+        .delete(v4, v4, XfrmStateProtocol::Esp, 0x1234)
+        .is_ok());
+    let mut lookup = handle
+        .state()
+        .lookup(v4, v4, XfrmStateProtocol::Esp, 0x1234)
+        .unwrap();
+    assert_eq!(
+        lookup.message_mut().user_sa_id.protocol,
+        XfrmStateProtocol::Esp
+    );
+    assert_eq!(lookup.message_mut().user_sa_id.spi, 0x1234);
+    let mut flush = handle
+        .state()
+        .flush()
+        .protocol(XfrmStateFilterProtocol::IpsecAny);
+    assert_eq!(
+        flush.message_mut().protocol,
+        XfrmStateFilterProtocol::IpsecAny
+    );
 
     let mut req = handle
         .policy()

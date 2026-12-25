@@ -22,6 +22,11 @@ impl StateFlushRequest {
         StateFlushRequest { handle, message }
     }
 
+    /// Restrict the flush to a transform protocol filter.
+    ///
+    /// Use [`XfrmStateFilterProtocol::IpsecAny`] to flush AH, ESP, and
+    /// IPComp states, or [`XfrmStateFilterProtocol::Wildcard`] to flush
+    /// every protocol.
     pub fn protocol(mut self, protocol: impl Into<XfrmStateFilterProtocol>) -> Self {
         self.message.protocol = protocol.into();
         self

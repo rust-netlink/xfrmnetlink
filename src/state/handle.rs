@@ -7,6 +7,7 @@ use super::{
     StateGetSadInfoRequest, StateLookupRequest, StateModifyRequest,
 };
 use crate::{Error, Handle};
+use netlink_packet_xfrm::XfrmStateProtocol;
 
 #[derive(Debug, Clone)]
 #[non_exhaustive]
@@ -32,8 +33,17 @@ impl StateHandle {
     }
 
     /// Delete xfrm state (equivalent to `ip xfrm state delete`)
-    pub fn delete(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateDeleteRequest, Error> {
-        StateDeleteRequest::new(self.0.clone(), src_addr, dst_addr)
+    ///
+    /// The state is identified by the source and destination addresses,
+    /// a concrete transform protocol, and the SPI.
+    pub fn delete(
+        &self,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+        protocol: impl Into<XfrmStateProtocol>,
+        spi: u32,
+    ) -> Result<StateDeleteRequest, Error> {
+        StateDeleteRequest::new(self.0.clone(), src_addr, dst_addr, protocol.into(), spi)
     }
 
     /// Flush xfrm states (equivalent to `ip xfrm state flush`)
@@ -42,8 +52,17 @@ impl StateHandle {
     }
 
     /// Look up one xfrm state (equivalent to `ip xfrm state get`)
-    pub fn lookup(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateLookupRequest, Error> {
-        StateLookupRequest::new(self.0.clone(), src_addr, dst_addr)
+    ///
+    /// The state is identified by the source and destination addresses,
+    /// a concrete transform protocol, and the SPI.
+    pub fn lookup(
+        &self,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+        protocol: impl Into<XfrmStateProtocol>,
+        spi: u32,
+    ) -> Result<StateLookupRequest, Error> {
+        StateLookupRequest::new(self.0.clone(), src_addr, dst_addr, protocol.into(), spi)
     }
 
     /// Dump all xfrm states (equivalent to `ip xfrm state list`)
