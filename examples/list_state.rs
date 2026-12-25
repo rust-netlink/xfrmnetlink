@@ -41,7 +41,7 @@ async fn dump_states(handle: Handle, ca: &StateDumpCliArgs) -> Result<(), Error>
             ca.src_addr.prefix_len(),
             ca.dst_addr.addr(),
             ca.dst_addr.prefix_len(),
-        );
+        )?;
     }
 
     let mut state = req.execute();

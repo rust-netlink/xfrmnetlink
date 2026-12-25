@@ -42,13 +42,13 @@ async fn add_upd_state(handle: Handle, ca: &StateAddUpdCliArgs) -> Result<(), Er
     let mut req = if ca.update {
         handle
             .state()
-            .update(ca.src_addr.addr(), ca.dst_addr.addr())
+            .update(ca.src_addr.addr(), ca.dst_addr.addr())?
             .protocol(ca.xfrm_proto)
             .spi(ca.spi)
     } else {
         handle
             .state()
-            .add(ca.src_addr.addr(), ca.dst_addr.addr())
+            .add(ca.src_addr.addr(), ca.dst_addr.addr())?
             .protocol(ca.xfrm_proto)
             .spi(ca.spi)
     };
@@ -96,7 +96,7 @@ async fn add_upd_state(handle: Handle, ca: &StateAddUpdCliArgs) -> Result<(), Er
         let seq_hi = ca.replay_seq_hi.unwrap_or(0);
         let oseq = ca.replay_oseq.unwrap_or(0);
         let oseq_hi = ca.replay_oseq_hi.unwrap_or(0);
-        req = req.replay_window(rw, seq, seq_hi, oseq, oseq_hi);
+        req = req.replay_window(rw, seq, seq_hi, oseq, oseq_hi)?;
     }
     if let Some(flags) = ca.flags {
         req = req.flags(flags);
@@ -112,7 +112,7 @@ async fn add_upd_state(handle: Handle, ca: &StateAddUpdCliArgs) -> Result<(), Er
                 selector_src.prefix_len(),
                 selector_dst.addr(),
                 selector_dst.prefix_len(),
-            );
+            )?;
         }
     }
     if let Some(selector_dev) = ca.selector_dev_id {
@@ -168,7 +168,7 @@ async fn add_upd_state(handle: Handle, ca: &StateAddUpdCliArgs) -> Result<(), Er
     }
 
     if let Some(secctx) = &ca.secctx {
-        req = req.security_context(secctx);
+        req = req.security_context(secctx)?;
     }
     if let Some(offload_dev) = ca.offload_dev {
         if let Some(offload_dir) = ca.offload_dir {

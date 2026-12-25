@@ -32,10 +32,10 @@ async fn set_spd_thresholds(handle: Handle, ca: &PolicySpdCliArgs) -> Result<(),
     let mut req = handle.policy().set_spdinfo();
 
     if let Some((lbits, rbits)) = ca.hthresh4 {
-        req = req.hthresh4(lbits, rbits);
+        req = req.hthresh4(lbits, rbits)?;
     }
     if let Some((lbits, rbits)) = ca.hthresh6 {
-        req = req.hthresh6(lbits, rbits);
+        req = req.hthresh6(lbits, rbits)?;
     }
 
     req.execute().await?;

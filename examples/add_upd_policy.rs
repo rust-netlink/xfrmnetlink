@@ -44,7 +44,7 @@ async fn add_upd_policy(handle: Handle, ca: &PolicyAddUpdCliArgs) -> Result<(), 
                 ca.src_addr.prefix_len(),
                 ca.dst_addr.addr(),
                 ca.dst_addr.prefix_len(),
-            )
+            )?
             .direction(ca.direction)
             .action(ca.action)
     } else {
@@ -55,7 +55,7 @@ async fn add_upd_policy(handle: Handle, ca: &PolicyAddUpdCliArgs) -> Result<(), 
                 ca.src_addr.prefix_len(),
                 ca.dst_addr.addr(),
                 ca.dst_addr.prefix_len(),
-            )
+            )?
             .direction(ca.direction)
             .action(ca.action)
     };
@@ -64,7 +64,7 @@ async fn add_upd_policy(handle: Handle, ca: &PolicyAddUpdCliArgs) -> Result<(), 
         req = req.ptype(pt);
     }
     if let Some(secctx) = &ca.secctx {
-        req = req.security_context(secctx);
+        req = req.security_context(secctx)?;
     }
     if let Some(index) = ca.index {
         req = req.index(index);

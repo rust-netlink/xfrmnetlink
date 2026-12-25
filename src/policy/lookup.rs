@@ -7,12 +7,12 @@ use futures::{
 };
 use std::net::IpAddr;
 
-use crate::{security_context, try_xfrmnl, Error, Handle};
+use crate::{security_context, selector, try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage,
     XfrmPolicyDelGetMessage, XfrmPolicyDirection, XfrmPolicyModifyMessage,
-    XfrmPolicyType, XfrmSelector, XfrmUserPolicyType,
+    XfrmPolicyType, XfrmUserPolicyType,
 };
 
 /// A request to look up one xfrm policy. This is equivalent to the
@@ -32,14 +32,13 @@ impl PolicyLookupRequest {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Self {
+    ) -> Result<Self, Error> {
         let mut message = XfrmPolicyDelGetMessage::default();
 
-        message.user_policy_id.selector = XfrmSelector::default()
-            .with_source_prefix(src_addr, src_prefix_len)
-            .with_destination_prefix(dst_addr, dst_prefix_len);
+        message.user_policy_id.selector =
+            selector(src_addr, src_prefix_len, dst_addr, dst_prefix_len)?;
 
-        PolicyLookupRequest { handle, message }
+        Ok(PolicyLookupRequest { handle, message })
     }
 
     pub(crate) fn new_index(handle: Handle, index: u32) -> Self {
@@ -63,11 +62,11 @@ impl PolicyLookupRequest {
             )));
         self
     }
-    pub fn security_context(mut self, secctx: &[u8]) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::SecurityContext(security_context(secctx)));
-        self
+    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
+        self.message.attributes.push(XfrmAttribute::SecurityContext(
+            security_context(secctx)?,
+        ));
+        Ok(self)
     }
 
     /// Manually change the policy index instead of letting the kernel choose one.

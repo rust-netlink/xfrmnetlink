@@ -10,8 +10,9 @@ use std::net::IpAddr;
 use crate::{try_xfrmnl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAllocSpiMessage, XfrmAttribute, XfrmMark, XfrmMessage, XfrmMode, XfrmStateModifyMessage,
-    XfrmStateProtocol,
+    XfrmAllocSpiMessage, XfrmAttribute, XfrmMark, XfrmMessage, XfrmMode,
+    XfrmStateModifyMessage, XfrmStateProtocol, XfrmUserSaInfo,
+    XfrmUserSpiInfo,
 };
 
 /// A request to allocate a SPI for an xfrm state. This is equivalent to the `ip xfrm state allocspi` command.
@@ -22,36 +23,41 @@ pub struct StateAllocSpiRequest {
 }
 
 impl StateAllocSpiRequest {
-    pub(crate) fn new(handle: Handle, src_addr: IpAddr, dst_addr: IpAddr) -> Self {
-        let mut message = XfrmAllocSpiMessage::default();
+    pub(crate) fn new(
+        handle: Handle,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<Self, Error> {
+        let info =
+            XfrmUserSaInfo::new(src_addr, dst_addr).map_err(Error::Encode)?;
+        let mut spi_info = XfrmUserSpiInfo::default();
+        spi_info.info = info;
+        spi_info.info.id.spi = 0;
+        let message = XfrmAllocSpiMessage::new(spi_info);
 
-        message.spi_info.info = message
+        Ok(StateAllocSpiRequest { handle, message })
+    }
+
+    pub fn protocol(
+        mut self,
+        protocol: impl Into<XfrmStateProtocol>,
+    ) -> Result<Self, Error> {
+        self.message
             .spi_info
-            .info
-            .with_source(src_addr)
-            .with_destination(dst_addr);
-        message.spi_info.info.id.spi = 0;
-
-        StateAllocSpiRequest { handle, message }
+            .set_protocol(protocol.into())
+            .map_err(Error::Encode)?;
+        Ok(self)
     }
-
-    pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Self {
-        let protocol = protocol.into();
-        self.message.spi_info.info.id.protocol = protocol;
-        // IPPROTO_COMP spi is 16-bit
-        if protocol == XfrmStateProtocol::Comp && self.message.spi_info.max > 0xffff {
-            self.message.spi_info.max = 0xffff;
-        }
-        self
-    }
-    pub fn spi_range(mut self, spi_min: u32, spi_max: u32) -> Self {
-        self.message.spi_info.min = spi_min;
-        if self.message.spi_info.info.id.protocol == XfrmStateProtocol::Comp && spi_max > 0xffff {
-            self.message.spi_info.max = 0xffff;
-        } else {
-            self.message.spi_info.max = spi_max;
-        }
-        self
+    pub fn spi_range(
+        mut self,
+        spi_min: u32,
+        spi_max: u32,
+    ) -> Result<Self, Error> {
+        self.message
+            .spi_info
+            .set_spi_range(spi_min, spi_max)
+            .map_err(Error::Encode)?;
+        Ok(self)
     }
     pub fn mode(mut self, mode: impl Into<XfrmMode>) -> Self {
         self.message.spi_info.info.mode = mode.into();

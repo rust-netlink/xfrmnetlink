@@ -3,12 +3,12 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{security_context, try_nl, Error, Handle};
+use crate::{security_context, selector, try_nl, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
-    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyAction, XfrmPolicyDirection,
-    XfrmPolicyFlags, XfrmPolicyModifyMessage, XfrmPolicyType, XfrmSelector, XfrmUserPolicyType,
-    XfrmUserTemplate,
+    XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyAction,
+    XfrmPolicyDirection, XfrmPolicyFlags, XfrmPolicyModifyMessage,
+    XfrmPolicyType, XfrmUserPolicyType, XfrmUserTemplate,
 };
 
 /// A request to add or update xfrm policies. This is equivalent to the `ip xfrm policy add|update` commands.
@@ -28,19 +28,18 @@ impl PolicyModifyRequest {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Self {
+    ) -> Result<Self, Error> {
         let mut message = XfrmPolicyModifyMessage::default();
 
-        message.user_policy_info.selector = XfrmSelector::default()
-            .with_source_prefix(src_addr, src_prefix_len)
-            .with_destination_prefix(dst_addr, dst_prefix_len);
+        message.user_policy_info.selector =
+            selector(src_addr, src_prefix_len, dst_addr, dst_prefix_len)?;
 
-        PolicyModifyRequest {
+        Ok(PolicyModifyRequest {
             handle,
             message,
             update,
             templates: Vec::default(),
-        }
+        })
     }
 
     pub fn direction(mut self, direction: impl Into<XfrmPolicyDirection>) -> Self {
@@ -60,11 +59,11 @@ impl PolicyModifyRequest {
             )));
         self
     }
-    pub fn security_context(mut self, secctx: &[u8]) -> Self {
-        self.message
-            .attributes
-            .push(XfrmAttribute::SecurityContext(security_context(secctx)));
-        self
+    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
+        self.message.attributes.push(XfrmAttribute::SecurityContext(
+            security_context(secctx)?,
+        ));
+        Ok(self)
     }
 
     /// Manually change the policy index instead of letting the kernel choose one.

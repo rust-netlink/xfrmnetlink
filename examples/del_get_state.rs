@@ -44,7 +44,7 @@ async fn main() -> Result<(), Error> {
 async fn get_state(handle: Handle, ca: &StateDelGetCliArgs) -> Result<(), Error> {
     let mut req = handle
         .state()
-        .lookup(ca.src_addr.addr(), ca.dst_addr.addr())
+        .lookup(ca.src_addr.addr(), ca.dst_addr.addr())?
         .protocol(ca.xfrm_proto)
         .spi(ca.spi);
 
@@ -69,7 +69,7 @@ async fn get_state(handle: Handle, ca: &StateDelGetCliArgs) -> Result<(), Error>
 async fn del_state(handle: Handle, ca: &StateDelGetCliArgs) -> Result<(), Error> {
     let mut req = handle
         .state()
-        .delete(ca.src_addr.addr(), ca.dst_addr.addr())
+        .delete(ca.src_addr.addr(), ca.dst_addr.addr())?
         .protocol(ca.xfrm_proto)
         .spi(ca.spi);
 

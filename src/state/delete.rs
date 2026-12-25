@@ -3,7 +3,7 @@
 use futures::stream::StreamExt;
 use std::net::IpAddr;
 
-use crate::{try_nl, Error, Handle};
+use crate::{try_nl, validate_address_pair, Error, Handle};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAddress, XfrmAttribute, XfrmMark, XfrmMessage, XfrmStateDelGetMessage, XfrmStateProtocol,
@@ -17,7 +17,12 @@ pub struct StateDeleteRequest {
 }
 
 impl StateDeleteRequest {
-    pub(crate) fn new(handle: Handle, src_addr: IpAddr, dst_addr: IpAddr) -> Self {
+    pub(crate) fn new(
+        handle: Handle,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<Self, Error> {
+        validate_address_pair(src_addr, dst_addr)?;
         let mut message = XfrmStateDelGetMessage::default();
 
         message
@@ -26,7 +31,7 @@ impl StateDeleteRequest {
 
         message.user_sa_id = message.user_sa_id.with_destination(dst_addr);
 
-        StateDeleteRequest { handle, message }
+        Ok(StateDeleteRequest { handle, message })
     }
 
     pub fn protocol(mut self, protocol: impl Into<XfrmStateProtocol>) -> Self {

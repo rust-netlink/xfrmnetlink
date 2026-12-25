@@ -7,7 +7,7 @@ use super::{
     PolicyGetDefaultRequest, PolicyGetSpdInfoRequest, PolicyLookupRequest,
     PolicyModifyRequest, PolicySetDefaultRequest, PolicySetSpdInfoRequest,
 };
-use crate::Handle;
+use crate::{Error, Handle};
 use netlink_packet_xfrm::XfrmPolicyDefaultAction;
 
 #[derive(Debug, Clone)]
@@ -26,7 +26,7 @@ impl PolicyHandle {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> PolicyModifyRequest {
+    ) -> Result<PolicyModifyRequest, Error> {
         PolicyModifyRequest::new(
             self.0.clone(),
             false,
@@ -44,7 +44,7 @@ impl PolicyHandle {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> PolicyDeleteRequest {
+    ) -> Result<PolicyDeleteRequest, Error> {
         PolicyDeleteRequest::new(
             self.0.clone(),
             src_addr,
@@ -72,7 +72,7 @@ impl PolicyHandle {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> PolicyLookupRequest {
+    ) -> Result<PolicyLookupRequest, Error> {
         PolicyLookupRequest::new(
             self.0.clone(),
             src_addr,
@@ -125,7 +125,7 @@ impl PolicyHandle {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> PolicyModifyRequest {
+    ) -> Result<PolicyModifyRequest, Error> {
         PolicyModifyRequest::new(
             self.0.clone(),
             true,
