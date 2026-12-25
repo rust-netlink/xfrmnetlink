@@ -3,7 +3,7 @@ name = "xfrmnetlink"
 version = "0.4.1"
 authors = ["Scott Zuk <zooknotic@proton.me>"]
 edition = "2018"
-homepage = "https://github.com/rust-netlink/xfrmnetlink"
+rust-version = "1.88"
 repository = "https://github.com/rust-netlink/xfrmnetlink"
 keywords = ["netlink", "linux", "ipsec", "xfrm"]
 license = "MIT"
@@ -32,3 +32,63 @@ hex = "0.4.3"
 tokio = { version = "1.0.1", features = ["macros", "rt", "rt-multi-thread"] }
 async-std = { version = "1.9.0", features = ["attributes"] }
 ipnet = { version = "2" }
+
+[[example]]
+name = "action_policy"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "add_upd_policy"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "add_upd_state"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "add_upd_state_noack"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "allocspi_state"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "count_policy"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "count_state"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "del_get_policy"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "del_get_state"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "flush_policy"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "flush_state"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "list_policy"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "list_state"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "monitor"
+required-features = ["tokio_socket"]
+
+[[example]]
+name = "spd_policy"
+required-features = ["tokio_socket"]
