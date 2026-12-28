@@ -20,7 +20,6 @@ async_io_socket = ["netlink-proto/async_io_socket"]
 futures = "0.3.11"
 libc = "0.2"
 log = "0.4.8"
-thiserror = "1"
 netlink-packet-core = "1.0.0"
 netlink-packet-xfrm = "1.0.0-rc1"
 netlink-proto = { default-features = false, version = "1.0.0-rc4" }
