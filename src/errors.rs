@@ -1,45 +1,73 @@
 // SPDX-License-Identifier: MIT
 
-use thiserror::Error;
+use std::fmt;
 
 use netlink_packet_core::{EncodeError, ErrorMessage, NetlinkMessage};
 use netlink_packet_xfrm::XfrmMessage;
 use netlink_proto::NetlinkProtoError;
 
 /// Errors returned by XFRM netlink requests.
-#[derive(Debug, Error)]
+#[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
     /// The kernel replied with a message type that was not expected for the
     /// request.
     ///
     /// The message is boxed to keep `Error` small enough to return by value.
-    #[error("Received an unexpected message {0:?}")]
     UnexpectedMessage(Box<NetlinkMessage<XfrmMessage>>),
 
     /// The kernel replied with a netlink error message.
-    #[error("Received a netlink error message {0}")]
-    NetlinkError(#[source] ErrorMessage),
+    NetlinkError(ErrorMessage),
 
     /// A single-value query completed without returning a response
     /// message.
-    #[error("A netlink request failed")]
     RequestFailed,
 
     /// The netlink connection or protocol failed.
-    #[error("A netlink protocol error occurred: {0}")]
-    NetlinkProtoError(#[source] NetlinkProtoError),
+    NetlinkProtoError(NetlinkProtoError),
 
     /// A netlink dump completed with a non-zero kernel error code.
     ///
     /// Use [`Error::raw_os_error`] to obtain the positive OS error
     /// number.
-    #[error("A netlink dump failed with code {0}")]
     NetlinkDumpError(i32),
 
     /// An XFRM message or attribute could not be encoded.
-    #[error("Failed to encode an XFRM message: {0}")]
-    Encode(#[source] EncodeError),
+    Encode(EncodeError),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnexpectedMessage(msg) => {
+                write!(f, "Received an unexpected message {msg:?}")
+            }
+            Self::NetlinkError(err) => {
+                write!(f, "Received a netlink error message {err}")
+            }
+            Self::RequestFailed => write!(f, "A netlink request failed"),
+            Self::NetlinkProtoError(err) => {
+                write!(f, "A netlink protocol error occurred: {err}")
+            }
+            Self::NetlinkDumpError(code) => {
+                write!(f, "A netlink dump failed with code {code}")
+            }
+            Self::Encode(err) => {
+                write!(f, "Failed to encode an XFRM message: {err}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::NetlinkError(err) => Some(err),
+            Self::NetlinkProtoError(err) => Some(err),
+            Self::Encode(err) => Some(err),
+            _ => None,
+        }
+    }
 }
 
 impl Error {

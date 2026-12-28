@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use std::fmt;
 use std::iter::Peekable;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
@@ -12,28 +13,51 @@ use netlink_packet_xfrm::{
     XfrmPolicyDefaultAction, XfrmPolicyDirection, XfrmPolicyFlags, XfrmPolicyType,
     XfrmSaExtraFlags, XfrmStateFilterProtocol, XfrmStateFlags, XfrmStateProtocol,
 };
-use thiserror::Error;
 
-#[derive(Clone, Eq, PartialEq, Debug, Error)]
+#[derive(Clone, Eq, PartialEq, Debug)]
 pub enum CliError {
-    #[error("Invalid command: {0:?}")]
     InvalidCommand(String),
 
-    #[error("Failed to parse an IP address: {0:?}")]
     InvalidIp(String),
 
-    #[error("Failed to parse a network address (IP and mask): {0:?}/{1:?}")]
     InvalidAddress(String, String),
 
-    #[error("Mismatched address families: {0:?} {1:?}")]
     MismatchedAddressFamily(String, String),
 
-    #[error("Failed to parse argument: '{0}'")]
     InvalidArg(String),
 
-    #[error("Failed to parse argument as hex: '{0}'")]
     InvalidHexArg(String),
 }
+
+impl fmt::Display for CliError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidCommand(cmd) => {
+                write!(f, "Invalid command: {cmd:?}")
+            }
+            Self::InvalidIp(ip) => {
+                write!(f, "Failed to parse an IP address: {ip:?}")
+            }
+            Self::InvalidAddress(ip, mask) => {
+                write!(
+                    f,
+                    "Failed to parse a network address (IP and mask): {ip:?}/{mask:?}"
+                )
+            }
+            Self::MismatchedAddressFamily(ip, mask) => {
+                write!(f, "Mismatched address families: {ip:?} {mask:?}")
+            }
+            Self::InvalidArg(arg) => {
+                write!(f, "Failed to parse argument: '{arg}'")
+            }
+            Self::InvalidHexArg(arg) => {
+                write!(f, "Failed to parse argument as hex: '{arg}'")
+            }
+        }
+    }
+}
+
+impl std::error::Error for CliError {}
 
 #[derive(Debug)]
 pub struct PolicyAddUpdCliArgs {
