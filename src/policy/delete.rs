@@ -2,7 +2,7 @@
 
 use futures::stream::StreamExt;
 
-use crate::{replace_attribute, security_context, try_nl, Error, Handle};
+use crate::{replace_attribute, security_context, try_nl, Handle, XfrmError};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyDelGetMessage,
@@ -53,7 +53,7 @@ impl PolicyDeleteRequest {
     /// Set the SELinux security context (`XFRMA_SEC_CTX`).
     ///
     /// Returns an error if the context is longer than 255 bytes.
-    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
+    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, XfrmError> {
         let secctx = security_context(secctx)?;
         replace_attribute(
             &mut self.message.attributes,
@@ -151,7 +151,7 @@ impl PolicyDeleteRequest {
     }
 
     /// Execute the request.
-    pub async fn execute(self) -> Result<(), Error> {
+    pub async fn execute(self) -> Result<(), XfrmError> {
         let PolicyDeleteRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::DelPolicy(message));
@@ -171,7 +171,7 @@ impl PolicyDeleteRequest {
     /// errors are delivered to the connection's unsolicited message stream
     /// instead of being returned from this method. Use [`Self::execute`] when
     /// the caller needs to observe kernel errors.
-    pub fn execute_noack(self) -> Result<(), Error> {
+    pub fn execute_noack(self) -> Result<(), XfrmError> {
         let PolicyDeleteRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::DelPolicy(message));

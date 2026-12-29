@@ -7,7 +7,7 @@ use super::{
     PolicyGetSpdInfoRequest, PolicyLookupRequest, PolicyModifyRequest, PolicySetDefaultRequest,
     PolicySetSpdInfoRequest,
 };
-use crate::{selector, validate_selector, Error, Handle};
+use crate::{selector, validate_selector, Handle, XfrmError};
 use netlink_packet_xfrm::{XfrmPolicyDefaultAction, XfrmSelector};
 
 /// A handle for issuing XFRM policy requests.
@@ -28,7 +28,7 @@ impl PolicyHandle {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Result<PolicyModifyRequest, Error> {
+    ) -> Result<PolicyModifyRequest, XfrmError> {
         self.add_with_selector(selector(
             src_addr,
             src_prefix_len,
@@ -46,13 +46,13 @@ impl PolicyHandle {
     /// ```
     /// use std::net::Ipv4Addr;
     /// use xfrmnetlink::packet_xfrm::{XfrmPolicyDirection, XfrmSelector};
-    /// use xfrmnetlink::{Error, Handle};
+    /// use xfrmnetlink::{XfrmError, Handle};
     ///
-    /// async fn add_and_delete(handle: Handle) -> Result<(), Error> {
+    /// async fn add_and_delete(handle: Handle) -> Result<(), XfrmError> {
     ///     let local = Ipv4Addr::new(10, 1, 0, 0);
     ///     let remote = Ipv4Addr::new(10, 2, 0, 0);
     ///     let selector = XfrmSelector::new(local, 24, remote, 24)
-    ///         .map_err(Error::Encode)?
+    ///         .map_err(XfrmError::from)?
     ///         .with_protocol(6u8)
     ///         .with_destination_port(443);
     ///
@@ -74,7 +74,10 @@ impl PolicyHandle {
     ///
     /// Returns an error if the address family is neither IPv4 nor IPv6 or a
     /// prefix length is invalid.
-    pub fn add_with_selector(&self, selector: XfrmSelector) -> Result<PolicyModifyRequest, Error> {
+    pub fn add_with_selector(
+        &self,
+        selector: XfrmSelector,
+    ) -> Result<PolicyModifyRequest, XfrmError> {
         let selector = validate_selector(selector)?;
         Ok(PolicyModifyRequest::new(self.0.clone(), false, selector))
     }
@@ -86,7 +89,7 @@ impl PolicyHandle {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Result<PolicyDeleteRequest, Error> {
+    ) -> Result<PolicyDeleteRequest, XfrmError> {
         self.delete_with_selector(selector(
             src_addr,
             src_prefix_len,
@@ -107,7 +110,7 @@ impl PolicyHandle {
     pub fn delete_with_selector(
         &self,
         selector: XfrmSelector,
-    ) -> Result<PolicyDeleteRequest, Error> {
+    ) -> Result<PolicyDeleteRequest, XfrmError> {
         let selector = validate_selector(selector)?;
         Ok(PolicyDeleteRequest::new(self.0.clone(), selector))
     }
@@ -130,7 +133,7 @@ impl PolicyHandle {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Result<PolicyLookupRequest, Error> {
+    ) -> Result<PolicyLookupRequest, XfrmError> {
         self.lookup_with_selector(selector(
             src_addr,
             src_prefix_len,
@@ -151,7 +154,7 @@ impl PolicyHandle {
     pub fn lookup_with_selector(
         &self,
         selector: XfrmSelector,
-    ) -> Result<PolicyLookupRequest, Error> {
+    ) -> Result<PolicyLookupRequest, XfrmError> {
         let selector = validate_selector(selector)?;
         Ok(PolicyLookupRequest::new(self.0.clone(), selector))
     }
@@ -199,7 +202,7 @@ impl PolicyHandle {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Result<PolicyModifyRequest, Error> {
+    ) -> Result<PolicyModifyRequest, XfrmError> {
         self.update_with_selector(selector(
             src_addr,
             src_prefix_len,
@@ -216,7 +219,7 @@ impl PolicyHandle {
     pub fn update_with_selector(
         &self,
         selector: XfrmSelector,
-    ) -> Result<PolicyModifyRequest, Error> {
+    ) -> Result<PolicyModifyRequest, XfrmError> {
         let selector = validate_selector(selector)?;
         Ok(PolicyModifyRequest::new(self.0.clone(), true, selector))
     }

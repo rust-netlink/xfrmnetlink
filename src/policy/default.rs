@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use crate::{try_nl, try_xfrmnl, Error, Handle};
+use crate::{try_nl, try_xfrmnl, Handle, XfrmError};
 use futures::stream::StreamExt;
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{XfrmMessage, XfrmPolicyDefaultAction, XfrmPolicyDefaultMessage};
@@ -22,7 +22,7 @@ impl PolicyGetDefaultRequest {
     }
 
     /// Execute the request
-    pub async fn execute(self) -> Result<XfrmPolicyDefaultMessage, Error> {
+    pub async fn execute(self) -> Result<XfrmPolicyDefaultMessage, XfrmError> {
         let PolicyGetDefaultRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::GetPolicyDefault(message));
@@ -34,7 +34,7 @@ impl PolicyGetDefaultRequest {
         if let Some(msg) = response.next().await {
             return Ok(try_xfrmnl!(msg, XfrmMessage::GetPolicyDefault));
         }
-        Err(Error::RequestFailed)
+        Err(XfrmError::request_failed())
     }
 
     /// Return a mutable reference to the request message.
@@ -73,7 +73,7 @@ impl PolicySetDefaultRequest {
     }
 
     /// Execute the request
-    pub async fn execute(self) -> Result<(), Error> {
+    pub async fn execute(self) -> Result<(), XfrmError> {
         let PolicySetDefaultRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::SetPolicyDefault(message));
@@ -93,7 +93,7 @@ impl PolicySetDefaultRequest {
     /// errors are delivered to the connection's unsolicited message stream
     /// instead of being returned from this method. Use [`Self::execute`] when
     /// the caller needs to observe kernel errors.
-    pub fn execute_noack(self) -> Result<(), Error> {
+    pub fn execute_noack(self) -> Result<(), XfrmError> {
         let PolicySetDefaultRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::SetPolicyDefault(message));

@@ -8,7 +8,7 @@ use futures::{
 use netlink_packet_core::{NetlinkMessage, NLM_F_DUMP, NLM_F_REQUEST};
 use netlink_packet_xfrm::{XfrmGetDumpMessage, XfrmMessage, XfrmPolicyModifyMessage};
 
-use crate::{try_xfrmnl, Error, Handle};
+use crate::{try_xfrmnl, Handle, XfrmError};
 
 /// A request to dump xfrm policies. This is equivalent to the
 /// `ip xfrm policy list` command.
@@ -41,7 +41,7 @@ impl PolicyDumpRequest {
     }
 
     /// Execute the dump request.
-    pub fn execute(self) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, Error>> + Send {
+    pub fn execute(self) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, XfrmError>> + Send {
         let PolicyDumpRequest { handle, message } = self;
 
         let req = request(message);
@@ -50,7 +50,9 @@ impl PolicyDumpRequest {
             Ok(response) => {
                 Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg, XfrmMessage::NewPolicy))))
             }
-            Err(e) => Either::Right(future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream()),
+            Err(e) => {
+                Either::Right(future::err::<XfrmPolicyModifyMessage, XfrmError>(e).into_stream())
+            }
         }
     }
 }

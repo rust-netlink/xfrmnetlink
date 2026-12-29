@@ -9,13 +9,13 @@ use std::fmt::Debug;
 #[test]
 fn crate_root_types_are_nameable() {
     use xfrmnetlink::{
-        AcquireNotification, Error, ExpireNotification, Handle, Notification, PolicyDeleteRequest,
-        PolicyDumpRequest, PolicyExpireNotification, PolicyFlushRequest, PolicyGetDefaultRequest,
-        PolicyGetSpdInfoRequest, PolicyHandle, PolicyLookupRequest, PolicyModifyRequest,
-        PolicySetDefaultRequest, PolicySetSpdInfoRequest, ReportNotification, StateAllocSpiRequest,
-        StateDeleteRequest, StateDumpRequest, StateFlushRequest, StateGetSadInfoRequest,
-        StateHandle, StateLookupRequest, StateModifyRequest, AUTH_ALG_NULL, COMP_ALG_DEFLATE,
-        ENC_ALG_NULL,
+        AcquireNotification, ErrorKind, ExpireNotification, Handle, Notification,
+        PolicyDeleteRequest, PolicyDumpRequest, PolicyExpireNotification, PolicyFlushRequest,
+        PolicyGetDefaultRequest, PolicyGetSpdInfoRequest, PolicyHandle, PolicyLookupRequest,
+        PolicyModifyRequest, PolicySetDefaultRequest, PolicySetSpdInfoRequest, ReportNotification,
+        StateAllocSpiRequest, StateDeleteRequest, StateDumpRequest, StateFlushRequest,
+        StateGetSadInfoRequest, StateHandle, StateLookupRequest, StateModifyRequest, XfrmError,
+        XfrmErrorKind, AUTH_ALG_NULL, COMP_ALG_DEFLATE, ENC_ALG_NULL,
     };
 }
 
@@ -40,15 +40,15 @@ mod macros_without_upstream_crates {
 
     use xfrmnetlink::packet_core::NetlinkMessage;
     use xfrmnetlink::packet_xfrm::{XfrmMessage, XfrmStateModifyMessage};
-    use xfrmnetlink::{try_nl, try_xfrmnl, Error};
+    use xfrmnetlink::{try_nl, try_xfrmnl, ErrorKind, XfrmError};
 
     fn unwrap_new_sa(
-        msg: Result<NetlinkMessage<XfrmMessage>, Error>,
-    ) -> Result<XfrmStateModifyMessage, Error> {
+        msg: Result<NetlinkMessage<XfrmMessage>, XfrmError>,
+    ) -> Result<XfrmStateModifyMessage, XfrmError> {
         Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))
     }
 
-    fn check_ack(msg: Result<NetlinkMessage<XfrmMessage>, Error>) -> Result<(), Error> {
+    fn check_ack(msg: Result<NetlinkMessage<XfrmMessage>, XfrmError>) -> Result<(), XfrmError> {
         try_nl!(msg);
         Ok(())
     }
@@ -59,10 +59,7 @@ mod macros_without_upstream_crates {
         let msg = NetlinkMessage::from(XfrmMessage::NewSa(state.clone()));
 
         assert_eq!(unwrap_new_sa(Ok(msg.clone())).unwrap(), state);
-        assert!(matches!(
-            check_ack(Ok(msg)),
-            Err(Error::UnexpectedMessage(_))
-        ));
+        assert_eq!(check_ack(Ok(msg)).unwrap_err().kind(), ErrorKind::Bug);
     }
 }
 
@@ -93,14 +90,16 @@ fn error_sources_are_public() {
     use netlink_proto::NetlinkProtoError;
 
     use xfrmnetlink::packet_core::{EncodeError, ErrorMessage};
-    use xfrmnetlink::Error;
+    use xfrmnetlink::{ErrorKind, XfrmError};
 
-    let err = Error::NetlinkError(ErrorMessage::new(-22, Vec::new(), Vec::new()));
+    let err = XfrmError::from(ErrorMessage::new(-22, Vec::new(), Vec::new()));
     assert!(std::error::Error::source(&err).is_some());
-    let err = Error::NetlinkProtoError(NetlinkProtoError::ConnectionClosed);
+    assert_eq!(err.kind(), ErrorKind::NetlinkError);
+    let err = XfrmError::from(NetlinkProtoError::ConnectionClosed);
     assert!(std::error::Error::source(&err).is_some());
-    let err = Error::Encode(EncodeError::too_large("attribute"));
+    let err = XfrmError::from(EncodeError::too_large("attribute"));
     assert!(std::error::Error::source(&err).is_some());
+    assert_eq!(err.kind(), ErrorKind::EncodeError);
 }
 
 #[cfg(any(feature = "tokio_socket", feature = "async_io_socket"))]
@@ -260,49 +259,37 @@ async fn request_builders_validate_inputs() {
         XfrmAddressFamily, XfrmAttribute, XfrmMode, XfrmPolicyDirection, XfrmSelector,
         XfrmSpdInfoAttribute, XfrmStateFilterProtocol, XfrmStateFlags, XfrmStateProtocol,
     };
-    use xfrmnetlink::{new_connection, Error};
+    use xfrmnetlink::{new_connection, ErrorKind, XfrmError};
+
+    fn assert_invalid_input<T: Debug>(result: Result<T, XfrmError>) {
+        let err = result.unwrap_err();
+        assert_eq!(
+            err.kind(),
+            ErrorKind::InvalidInput,
+            "unexpected error: {err}"
+        );
+    }
 
     let (_connection, handle, _) = new_connection().unwrap();
     let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
     let v6: IpAddr = Ipv6Addr::LOCALHOST.into();
 
-    assert!(matches!(
-        handle.policy().add(v4, 24, v6, 64),
-        Err(Error::Encode(_))
-    ));
-    assert!(matches!(
-        handle.policy().lookup(v4, 24, v6, 64),
-        Err(Error::Encode(_))
-    ));
+    assert_invalid_input(handle.policy().add(v4, 24, v6, 64));
+    assert_invalid_input(handle.policy().lookup(v4, 24, v6, 64));
     // The kernel does not validate these selectors but reports ENOENT, which
     // looks like the policy is already gone.
     let unspec = XfrmSelector::default();
-    assert!(matches!(
-        handle.policy().delete_with_selector(unspec),
-        Err(Error::Encode(_))
-    ));
-    assert!(matches!(
-        handle.policy().lookup_with_selector(unspec),
-        Err(Error::Encode(_))
-    ));
+    assert_invalid_input(handle.policy().delete_with_selector(unspec));
+    assert_invalid_input(handle.policy().lookup_with_selector(unspec));
     let state = handle.state().add(v4, v4).unwrap();
     assert!(state.clone().selector(unspec).is_ok());
     let mut too_long = XfrmSelector::new(v4, 24, v4, 24).unwrap();
     too_long.prefixlen_d = 33;
-    assert!(matches!(state.selector(too_long), Err(Error::Encode(_))));
-    assert!(matches!(handle.state().add(v4, v6), Err(Error::Encode(_))));
-    assert!(matches!(
-        handle.state().lookup(v4, v6, XfrmStateProtocol::Esp, 1),
-        Err(Error::Encode(_))
-    ));
-    assert!(matches!(
-        handle.state().lookup(v4, v4, XfrmStateProtocol::Unspec, 1),
-        Err(Error::Encode(_))
-    ));
-    assert!(matches!(
-        handle.state().delete(v4, v4, XfrmStateProtocol::Unspec, 1),
-        Err(Error::Encode(_))
-    ));
+    assert_invalid_input(state.selector(too_long));
+    assert_invalid_input(handle.state().add(v4, v6));
+    assert_invalid_input(handle.state().lookup(v4, v6, XfrmStateProtocol::Esp, 1));
+    assert_invalid_input(handle.state().lookup(v4, v4, XfrmStateProtocol::Unspec, 1));
+    assert_invalid_input(handle.state().delete(v4, v4, XfrmStateProtocol::Unspec, 1));
     assert!(handle
         .state()
         .lookup(v4, v4, XfrmStateProtocol::Esp, 0x1234)
@@ -342,14 +329,19 @@ async fn request_builders_validate_inputs() {
         req.message_mut().user_policy_info.selector.family,
         XfrmAddressFamily::Inet
     );
-    assert!(matches!(
-        req.clone()
-            .add_state_template(v4, v6, XfrmStateProtocol::Esp, XfrmMode::Tunnel, 1),
-        Err(Error::Encode(_))
+    assert_invalid_input(req.clone().add_state_template(
+        v4,
+        v6,
+        XfrmStateProtocol::Esp,
+        XfrmMode::Tunnel,
+        1,
     ));
-    assert!(matches!(
-        req.add_state_template(v4, v4, XfrmStateProtocol::Unspec, XfrmMode::Tunnel, 1),
-        Err(Error::Encode(_))
+    assert_invalid_input(req.add_state_template(
+        v4,
+        v4,
+        XfrmStateProtocol::Unspec,
+        XfrmMode::Tunnel,
+        1,
     ));
     assert!(handle
         .state()

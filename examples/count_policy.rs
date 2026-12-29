@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 #[tokio::main]
 async fn main() -> Result<(), ()> {
@@ -21,7 +21,7 @@ async fn main() -> Result<(), ()> {
     Ok(())
 }
 
-async fn get_spd_counts(handle: Handle) -> Result<(), Error> {
+async fn get_spd_counts(handle: Handle) -> Result<(), XfrmError> {
     let spdinfo = handle.policy().get_spdinfo().execute().await?;
     println!("{:?}", spdinfo);
     Ok(())

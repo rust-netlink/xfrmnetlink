@@ -5,7 +5,7 @@ use std::net::IpAddr;
 
 use crate::{
     replace_attribute, security_context, try_nl, validate_address_pair, validate_state_protocol,
-    Error, Handle,
+    Handle, XfrmError,
 };
 use netlink_packet_core::{
     NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
@@ -62,7 +62,7 @@ impl PolicyModifyRequest {
     /// Set the SELinux security context (`XFRMA_SEC_CTX`).
     ///
     /// Returns an error if the context is longer than 255 bytes.
-    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
+    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, XfrmError> {
         let secctx = security_context(secctx)?;
         replace_attribute(
             &mut self.message.attributes,
@@ -236,7 +236,7 @@ impl PolicyModifyRequest {
         protocol: impl Into<XfrmStateProtocol>,
         mode: impl Into<XfrmMode>,
         reqid: u32,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, XfrmError> {
         let src_addr = src_addr.into();
         let dst_addr = dst_addr.into();
         validate_address_pair(src_addr, dst_addr)?;
@@ -253,7 +253,7 @@ impl PolicyModifyRequest {
     }
 
     /// Execute the request.
-    pub async fn execute(self) -> Result<(), Error> {
+    pub async fn execute(self) -> Result<(), XfrmError> {
         let PolicyModifyRequest {
             handle,
             message,
@@ -276,7 +276,7 @@ impl PolicyModifyRequest {
     /// errors are delivered to the connection's unsolicited message stream
     /// instead of being returned from this method. Use [`Self::execute`] when
     /// the caller needs to observe kernel errors.
-    pub fn execute_noack(self) -> Result<(), Error> {
+    pub fn execute_noack(self) -> Result<(), XfrmError> {
         let PolicyModifyRequest {
             handle,
             message,

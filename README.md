@@ -16,10 +16,10 @@ upstream crates whose types are part of this crate's public API.
 
 State and policy dump request streams check every reply header for
 `NLM_F_DUMP_INTR` and report `NLMSG_OVERRUN` replies as
-[`Error::IncompleteDump`]. Because the kernel may set `NLM_F_DUMP_INTR` only on
-the final `NLMSG_DONE` message, entries can be yielded before the error.
-Discard entries from a stream that yields [`Error::IncompleteDump`] and retry
-the dump.
+[`ErrorKind::IncompleteDump`]. Because the kernel may set `NLM_F_DUMP_INTR` only
+on the final `NLMSG_DONE` message, entries can be yielded before the error.
+Discard entries from a stream that yields [`ErrorKind::IncompleteDump`] and
+retry the dump.
 
 ## Usage
 
@@ -34,7 +34,7 @@ use xfrmnetlink::packet_xfrm::{XfrmMode, XfrmStateProtocol};
 
 #[cfg(feature = "tokio_socket")]
 #[tokio::main]
-async fn main() -> Result<(), xfrmnetlink::Error> {
+async fn main() -> Result<(), xfrmnetlink::XfrmError> {
     use xfrmnetlink::new_connection;
 
     let (connection, handle, _) = new_connection().unwrap();

@@ -7,32 +7,32 @@ macro_rules! try_xfrmnl {
     ($msg: expr, $message_type:path) => {{
         use $crate::packet_core::{NetlinkMessage, NetlinkPayload, NLM_F_DUMP_INTR};
         use $crate::packet_xfrm::XfrmMessage;
-        use $crate::Error;
+        use $crate::XfrmError;
 
         let msg = $msg?;
         let (header, payload) = msg.into_parts();
         if header.flags & NLM_F_DUMP_INTR != 0 {
-            return Err(Error::IncompleteDump);
+            return Err(XfrmError::incomplete_dump());
         }
         match payload {
             NetlinkPayload::InnerMessage($message_type(msg)) => msg,
-            NetlinkPayload::Error(err) => return Err(Error::NetlinkError(err)),
-            NetlinkPayload::Overrun(_) => return Err(Error::IncompleteDump),
+            NetlinkPayload::Error(err) => return Err(XfrmError::from_netlink_error(err)),
+            NetlinkPayload::Overrun(_) => return Err(XfrmError::incomplete_dump()),
             NetlinkPayload::Done(done) => {
                 if let Some(code) = done.code {
                     if code != 0 {
-                        return Err(Error::NetlinkDumpError(code));
+                        return Err(XfrmError::netlink_dump_error(code));
                     }
                 }
-                return Err(Error::UnexpectedMessage(Box::new(NetlinkMessage::new(
+                return Err(XfrmError::unexpected_message(NetlinkMessage::new(
                     header,
                     NetlinkPayload::Done(done),
-                ))));
+                )));
             }
             payload => {
-                return Err(Error::UnexpectedMessage(Box::new(NetlinkMessage::new(
+                return Err(XfrmError::unexpected_message(NetlinkMessage::new(
                     header, payload,
-                ))))
+                )))
             }
         }
     }};
@@ -47,26 +47,26 @@ macro_rules! try_xfrmnl {
 macro_rules! try_nl {
     ($msg: expr) => {{
         use $crate::packet_core::{NetlinkMessage, NetlinkPayload};
-        use $crate::Error;
+        use $crate::XfrmError;
 
         let msg = $msg?;
         let (header, payload) = msg.into_parts();
         match payload {
             NetlinkPayload::Error(err) if err.is_ack() => {}
-            NetlinkPayload::Error(err) => return Err(Error::NetlinkError(err)),
+            NetlinkPayload::Error(err) => return Err(XfrmError::from_netlink_error(err)),
             NetlinkPayload::Done(done) => {
                 if let Some(code) = done.code {
                     if code != 0 {
-                        return Err(Error::NetlinkDumpError(code));
+                        return Err(XfrmError::netlink_dump_error(code));
                     }
                 }
             }
             NetlinkPayload::Noop => {}
-            NetlinkPayload::Overrun(_) => return Err(Error::IncompleteDump),
+            NetlinkPayload::Overrun(_) => return Err(XfrmError::incomplete_dump()),
             payload => {
-                return Err(Error::UnexpectedMessage(Box::new(NetlinkMessage::new(
+                return Err(XfrmError::unexpected_message(NetlinkMessage::new(
                     header, payload,
-                ))))
+                )))
             }
         }
     }};
@@ -79,15 +79,15 @@ mod tests {
     };
     use netlink_packet_xfrm::{XfrmMessage, XfrmStateModifyMessage};
 
-    use crate::Error;
+    use crate::{ErrorKind, XfrmError};
 
     fn unwrap_new_sa(
-        msg: Result<NetlinkMessage<XfrmMessage>, Error>,
-    ) -> Result<XfrmStateModifyMessage, Error> {
+        msg: Result<NetlinkMessage<XfrmMessage>, XfrmError>,
+    ) -> Result<XfrmStateModifyMessage, XfrmError> {
         Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))
     }
 
-    fn check_ack(msg: Result<NetlinkMessage<XfrmMessage>, Error>) -> Result<(), Error> {
+    fn check_ack(msg: Result<NetlinkMessage<XfrmMessage>, XfrmError>) -> Result<(), XfrmError> {
         try_nl!(msg);
         Ok(())
     }
@@ -108,31 +108,25 @@ mod tests {
 
     #[test]
     fn try_xfrmnl_propagates_stream_error() {
-        assert!(matches!(
-            unwrap_new_sa(Err(Error::RequestFailed)),
-            Err(Error::RequestFailed)
-        ));
+        let error = unwrap_new_sa(Err(XfrmError::request_failed())).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::RequestFailed);
     }
 
     #[test]
     fn try_xfrmnl_maps_error_and_failed_done() {
         let err = ErrorMessage::new(-22, Vec::new(), Vec::new());
-        assert!(matches!(
-            unwrap_new_sa(Ok(message(NetlinkPayload::Error(err)))),
-            Err(Error::NetlinkError(_))
-        ));
-        assert!(matches!(
-            unwrap_new_sa(Ok(message(NetlinkPayload::Done(DoneMessage::new(-19))))),
-            Err(Error::NetlinkDumpError(-19))
-        ));
+        let error = unwrap_new_sa(Ok(message(NetlinkPayload::Error(err)))).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::NetlinkError);
+        let error =
+            unwrap_new_sa(Ok(message(NetlinkPayload::Done(DoneMessage::new(-19))))).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::NetlinkError);
+        assert_eq!(error.raw_os_error(), Some(19));
     }
 
     #[test]
     fn try_xfrmnl_rejects_unexpected_message() {
-        assert!(matches!(
-            unwrap_new_sa(Ok(message(NetlinkPayload::Noop))),
-            Err(Error::UnexpectedMessage(_))
-        ));
+        let error = unwrap_new_sa(Ok(message(NetlinkPayload::Noop))).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Bug);
     }
 
     #[test]
@@ -140,14 +134,10 @@ mod tests {
         let state = XfrmStateModifyMessage::default();
         let mut interrupted = message(NetlinkPayload::InnerMessage(XfrmMessage::NewSa(state)));
         interrupted.header.flags |= NLM_F_DUMP_INTR;
-        assert!(matches!(
-            unwrap_new_sa(Ok(interrupted)),
-            Err(Error::IncompleteDump)
-        ));
-        assert!(matches!(
-            unwrap_new_sa(Ok(message(NetlinkPayload::Overrun(vec![1])))),
-            Err(Error::IncompleteDump)
-        ));
+        let error = unwrap_new_sa(Ok(interrupted)).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::IncompleteDump);
+        let error = unwrap_new_sa(Ok(message(NetlinkPayload::Overrun(vec![1])))).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::IncompleteDump);
     }
 
     #[test]
@@ -162,17 +152,13 @@ mod tests {
     #[test]
     fn try_nl_rejects_errors_failed_done_and_overrun() {
         let err = ErrorMessage::new(-22, Vec::new(), Vec::new());
-        assert!(matches!(
-            check_ack(Ok(message(NetlinkPayload::Error(err)))),
-            Err(Error::NetlinkError(_))
-        ));
-        assert!(matches!(
-            check_ack(Ok(message(NetlinkPayload::Done(DoneMessage::new(-19))))),
-            Err(Error::NetlinkDumpError(-19))
-        ));
-        assert!(matches!(
-            check_ack(Ok(message(NetlinkPayload::Overrun(vec![1])))),
-            Err(Error::IncompleteDump)
-        ));
+        let error = check_ack(Ok(message(NetlinkPayload::Error(err)))).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::NetlinkError);
+        let error =
+            check_ack(Ok(message(NetlinkPayload::Done(DoneMessage::new(-19))))).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::NetlinkError);
+        assert_eq!(error.raw_os_error(), Some(19));
+        let error = check_ack(Ok(message(NetlinkPayload::Overrun(vec![1])))).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::IncompleteDump);
     }
 }

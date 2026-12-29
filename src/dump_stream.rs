@@ -7,20 +7,20 @@ use futures::{
 use netlink_packet_core::{NetlinkMessage, NetlinkPayload, NLM_F_DUMP_INTR};
 use netlink_packet_xfrm::XfrmMessage;
 
-use crate::Error;
+use crate::XfrmError;
 
 /// Check response headers and protocol termination messages.
 ///
 /// Every reply header is checked for `NLM_F_DUMP_INTR`, including
 /// `NLMSG_DONE`, because the kernel may set the flag only on the final
-/// message. Overrun replies become [`Error::IncompleteDump`] and successful
+/// message. Overrun replies become [`XfrmError::incomplete_dump`] and successful
 /// `NLMSG_DONE` terminators are consumed so request streams keep ending when
 /// a dump completes.
 pub(crate) fn normalize_response_stream<S>(
     stream: S,
-) -> impl Stream<Item = Result<NetlinkMessage<XfrmMessage>, Error>> + Send
+) -> impl Stream<Item = Result<NetlinkMessage<XfrmMessage>, XfrmError>> + Send
 where
-    S: Stream<Item = Result<NetlinkMessage<XfrmMessage>, Error>> + Send,
+    S: Stream<Item = Result<NetlinkMessage<XfrmMessage>, XfrmError>> + Send,
 {
     stream.filter_map(|reply| {
         let item = match reply {
@@ -28,7 +28,7 @@ where
             Ok(message) => {
                 let (header, payload) = message.into_parts();
                 if header.flags & NLM_F_DUMP_INTR != 0 {
-                    Some(Err(Error::IncompleteDump))
+                    Some(Err(XfrmError::incomplete_dump()))
                 } else if matches!(
                     &payload,
                     NetlinkPayload::Done(done)
@@ -36,7 +36,7 @@ where
                 ) {
                     None
                 } else if matches!(&payload, NetlinkPayload::Overrun(_)) {
-                    Some(Err(Error::IncompleteDump))
+                    Some(Err(XfrmError::incomplete_dump()))
                 } else {
                     Some(Ok(NetlinkMessage::new(header, payload)))
                 }
@@ -55,7 +55,7 @@ mod tests {
     use netlink_packet_xfrm::{XfrmMessage, XfrmStateModifyMessage};
 
     use super::normalize_response_stream;
-    use crate::Error;
+    use crate::{ErrorKind, XfrmError};
 
     type NetlinkMsg = NetlinkMessage<XfrmMessage>;
 
@@ -71,8 +71,8 @@ mod tests {
         NetlinkMessage::new(NetlinkHeader::default(), NetlinkPayload::Done(done))
     }
 
-    async fn normalize_replies(replies: Vec<NetlinkMsg>) -> Vec<Result<NetlinkMsg, Error>> {
-        let replies: Vec<Result<NetlinkMsg, Error>> = replies.into_iter().map(Ok).collect();
+    async fn normalize_replies(replies: Vec<NetlinkMsg>) -> Vec<Result<NetlinkMsg, XfrmError>> {
+        let replies: Vec<Result<NetlinkMsg, XfrmError>> = replies.into_iter().map(Ok).collect();
         normalize_response_stream(stream::iter(replies))
             .collect()
             .await
@@ -99,7 +99,10 @@ mod tests {
         let replies = normalize_replies(vec![reply]).await;
 
         assert_eq!(replies.len(), 1);
-        assert!(matches!(replies[0], Err(Error::IncompleteDump)));
+        assert_eq!(
+            replies[0].as_ref().unwrap_err().kind(),
+            ErrorKind::IncompleteDump
+        );
     }
 
     #[tokio::test]
@@ -111,7 +114,10 @@ mod tests {
 
         assert_eq!(replies.len(), 2);
         assert!(replies[0].is_ok());
-        assert!(matches!(replies[1], Err(Error::IncompleteDump)));
+        assert_eq!(
+            replies[1].as_ref().unwrap_err().kind(),
+            ErrorKind::IncompleteDump
+        );
     }
 
     #[tokio::test]
@@ -135,6 +141,9 @@ mod tests {
         let replies = normalize_replies(vec![reply]).await;
 
         assert_eq!(replies.len(), 1);
-        assert!(matches!(replies[0], Err(Error::IncompleteDump)));
+        assert_eq!(
+            replies[0].as_ref().unwrap_err().kind(),
+            ErrorKind::IncompleteDump
+        );
     }
 }

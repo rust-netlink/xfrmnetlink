@@ -4,13 +4,13 @@ use futures::stream::StreamExt;
 use netlink_packet_core::NetlinkPayload;
 use netlink_proto::sys::{AsyncSocket, SocketAddr};
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{state_add_upd_parse_args, StateAddUpdCliArgs};
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), XfrmError> {
     let args: Vec<String> = env::args().collect();
 
     if args.len() <= 3 {
@@ -77,7 +77,7 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 
-fn add_upd_state(handle: Handle, ca: &StateAddUpdCliArgs) -> Result<(), Error> {
+fn add_upd_state(handle: Handle, ca: &StateAddUpdCliArgs) -> Result<(), XfrmError> {
     // A lot of options can't be updated once added.
     // Limits, if_id, encapsulation srcport/dstport/ipaddr, output-mark/mask,
     // coaddr can be updated. Possibly selector (if not using spi, so not

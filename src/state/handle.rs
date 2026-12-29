@@ -6,7 +6,7 @@ use super::{
     StateAllocSpiRequest, StateDeleteRequest, StateDumpRequest, StateFlushRequest,
     StateGetSadInfoRequest, StateLookupRequest, StateModifyRequest,
 };
-use crate::{Error, Handle};
+use crate::{Handle, XfrmError};
 use netlink_packet_xfrm::XfrmStateProtocol;
 
 /// A handle for issuing XFRM state requests.
@@ -21,7 +21,7 @@ impl StateHandle {
     }
 
     /// Add xfrm state (equivalent to `ip xfrm state add`)
-    pub fn add(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateModifyRequest, Error> {
+    pub fn add(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateModifyRequest, XfrmError> {
         StateModifyRequest::new(self.0.clone(), false, src_addr, dst_addr)
     }
 
@@ -30,7 +30,7 @@ impl StateHandle {
         &self,
         src_addr: IpAddr,
         dst_addr: IpAddr,
-    ) -> Result<StateAllocSpiRequest, Error> {
+    ) -> Result<StateAllocSpiRequest, XfrmError> {
         StateAllocSpiRequest::new(self.0.clone(), src_addr, dst_addr)
     }
 
@@ -44,7 +44,7 @@ impl StateHandle {
         dst_addr: IpAddr,
         protocol: impl Into<XfrmStateProtocol>,
         spi: u32,
-    ) -> Result<StateDeleteRequest, Error> {
+    ) -> Result<StateDeleteRequest, XfrmError> {
         StateDeleteRequest::new(self.0.clone(), src_addr, dst_addr, protocol.into(), spi)
     }
 
@@ -63,7 +63,7 @@ impl StateHandle {
         dst_addr: IpAddr,
         protocol: impl Into<XfrmStateProtocol>,
         spi: u32,
-    ) -> Result<StateLookupRequest, Error> {
+    ) -> Result<StateLookupRequest, XfrmError> {
         StateLookupRequest::new(self.0.clone(), src_addr, dst_addr, protocol.into(), spi)
     }
 
@@ -78,7 +78,11 @@ impl StateHandle {
     }
 
     /// Update xfrm state (equivalent to `ip xfrm state update`)
-    pub fn update(&self, src_addr: IpAddr, dst_addr: IpAddr) -> Result<StateModifyRequest, Error> {
+    pub fn update(
+        &self,
+        src_addr: IpAddr,
+        dst_addr: IpAddr,
+    ) -> Result<StateModifyRequest, XfrmError> {
         StateModifyRequest::new(self.0.clone(), true, src_addr, dst_addr)
     }
 }

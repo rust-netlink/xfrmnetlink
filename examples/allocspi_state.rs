@@ -2,13 +2,13 @@
 
 use futures::stream::TryStreamExt;
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{state_alloc_spi_parse_args, StateAllocSpiCliArgs};
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), XfrmError> {
     let args: Vec<String> = env::args().collect();
 
     let cli_args = match state_alloc_spi_parse_args(&args) {
@@ -32,7 +32,7 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 
-async fn alloc_spi_state(handle: Handle, ca: &StateAllocSpiCliArgs) -> Result<(), Error> {
+async fn alloc_spi_state(handle: Handle, ca: &StateAllocSpiCliArgs) -> Result<(), XfrmError> {
     let mut req = handle
         .state()
         .alloc_spi(ca.src_addr.addr(), ca.dst_addr.addr())?

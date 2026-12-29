@@ -2,13 +2,13 @@
 
 use netlink_packet_xfrm::XfrmUserTemplate;
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{policy_add_upd_parse_args, PolicyAddUpdCliArgs};
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), XfrmError> {
     let args: Vec<String> = env::args().collect();
 
     if args.len() <= 3 {
@@ -35,7 +35,7 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 
-async fn add_upd_policy(handle: Handle, ca: &PolicyAddUpdCliArgs) -> Result<(), Error> {
+async fn add_upd_policy(handle: Handle, ca: &PolicyAddUpdCliArgs) -> Result<(), XfrmError> {
     let mut req = if ca.update {
         handle
             .policy()
