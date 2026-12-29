@@ -4,7 +4,7 @@ use std::{future::Future, sync::Arc};
 
 use futures::{Stream, StreamExt};
 
-use crate::{Error, PolicyHandle, StateHandle};
+use crate::{dump_stream::normalize_response_stream, Error, PolicyHandle, StateHandle};
 use netlink_packet_core::NetlinkMessage;
 use netlink_packet_xfrm::XfrmMessage;
 use netlink_proto::{sys::SocketAddr, ConnectionHandle, NetlinkProtoError};
@@ -21,12 +21,14 @@ impl Handle {
         Handle(conn)
     }
 
-    /// Send a request and return a stream of raw response messages.
+    /// Send a request and return a stream of response messages.
     ///
     /// Kernel error replies are yielded as `NetlinkPayload::Error` items;
     /// the request builders translate them with [`Error::NetlinkError`].
-    /// The stream ends when the request completes (acknowledgment, end of
-    /// dump, or a connection error).
+    /// Reply headers are checked for `NLM_F_DUMP_INTR` and overrun replies
+    /// become [`Error::IncompleteDump`]. Successful `NLMSG_DONE` terminators
+    /// are consumed so the stream ends when the request completes
+    /// (acknowledgment, end of dump, or a connection error).
     pub fn request(
         &self,
         message: NetlinkMessage<XfrmMessage>,
@@ -42,7 +44,9 @@ impl Handle {
             .0
             .request(message, SocketAddr::new(0, 0))
             .map_err(Error::NetlinkProtoError)?;
-        Ok(stream.map(|result| result.map_err(Error::NetlinkProtoError)))
+        Ok(normalize_response_stream(
+            stream.map(|result| result.map_err(Error::NetlinkProtoError)),
+        ))
     }
 
     /// Resolves once the underlying connection has terminated.

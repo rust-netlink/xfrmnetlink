@@ -26,6 +26,10 @@ pub enum Error {
     /// The netlink connection or protocol failed.
     NetlinkProtoError(NetlinkProtoError),
 
+    /// The netlink dump was incomplete because messages were lost or the
+    /// dump was inconsistent; the operation can be retried.
+    IncompleteDump,
+
     /// A netlink dump completed with a non-zero kernel error code.
     ///
     /// Use [`Error::raw_os_error`] to obtain the positive OS error
@@ -49,6 +53,10 @@ impl fmt::Display for Error {
             Self::NetlinkProtoError(err) => {
                 write!(f, "A netlink protocol error occurred: {err}")
             }
+            Self::IncompleteDump => write!(
+                f,
+                "Netlink dump was incomplete or interrupted; retry the dump"
+            ),
             Self::NetlinkDumpError(code) => {
                 write!(f, "A netlink dump failed with code {code}")
             }
@@ -144,6 +152,13 @@ mod tests {
         ));
 
         assert!(error.to_string().ends_with(": Invalid prefix length"));
+    }
+
+    #[test]
+    fn display_names_incomplete_dump_correctly() {
+        let error = Error::IncompleteDump;
+        assert!(error.to_string().contains("retry"));
+        assert_eq!(error.raw_os_error(), None);
     }
 
     #[test]
