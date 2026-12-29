@@ -12,6 +12,15 @@ suite of xfrm tools.
 The `packet_core`, `packet_xfrm`, `proto` and `sys` modules re-export the
 upstream crates whose types are part of this crate's public API.
 
+## Dump consistency
+
+State and policy dump request streams check every reply header for
+`NLM_F_DUMP_INTR` and report `NLMSG_OVERRUN` replies as
+[`Error::IncompleteDump`]. Because the kernel may set `NLM_F_DUMP_INTR` only on
+the final `NLMSG_DONE` message, entries can be yielded before the error.
+Discard entries from a stream that yields [`Error::IncompleteDump`] and retry
+the dump.
+
 ## Usage
 
 The connection constructors are available with the `tokio_socket` feature

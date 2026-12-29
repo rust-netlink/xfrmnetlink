@@ -15,6 +15,8 @@ pub use crate::connection::*;
 mod constants;
 pub use crate::constants::*;
 
+mod dump_stream;
+
 mod errors;
 pub use crate::errors::*;
 

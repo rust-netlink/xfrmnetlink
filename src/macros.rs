@@ -5,15 +5,19 @@
 #[macro_export]
 macro_rules! try_xfrmnl {
     ($msg: expr, $message_type:path) => {{
-        use $crate::packet_core::{NetlinkMessage, NetlinkPayload};
+        use $crate::packet_core::{NetlinkMessage, NetlinkPayload, NLM_F_DUMP_INTR};
         use $crate::packet_xfrm::XfrmMessage;
         use $crate::Error;
 
         let msg = $msg?;
         let (header, payload) = msg.into_parts();
+        if header.flags & NLM_F_DUMP_INTR != 0 {
+            return Err(Error::IncompleteDump);
+        }
         match payload {
             NetlinkPayload::InnerMessage($message_type(msg)) => msg,
             NetlinkPayload::Error(err) => return Err(Error::NetlinkError(err)),
+            NetlinkPayload::Overrun(_) => return Err(Error::IncompleteDump),
             NetlinkPayload::Done(done) => {
                 if let Some(code) = done.code {
                     if code != 0 {
@@ -58,6 +62,7 @@ macro_rules! try_nl {
                 }
             }
             NetlinkPayload::Noop => {}
+            NetlinkPayload::Overrun(_) => return Err(Error::IncompleteDump),
             payload => {
                 return Err(Error::UnexpectedMessage(Box::new(NetlinkMessage::new(
                     header, payload,
@@ -70,7 +75,7 @@ macro_rules! try_nl {
 #[cfg(test)]
 mod tests {
     use netlink_packet_core::{
-        DoneMessage, ErrorMessage, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+        DoneMessage, ErrorMessage, NetlinkHeader, NetlinkMessage, NetlinkPayload, NLM_F_DUMP_INTR,
     };
     use netlink_packet_xfrm::{XfrmMessage, XfrmStateModifyMessage};
 
@@ -131,6 +136,21 @@ mod tests {
     }
 
     #[test]
+    fn try_xfrmnl_reports_interrupted_and_overrun_replies() {
+        let state = XfrmStateModifyMessage::default();
+        let mut interrupted = message(NetlinkPayload::InnerMessage(XfrmMessage::NewSa(state)));
+        interrupted.header.flags |= NLM_F_DUMP_INTR;
+        assert!(matches!(
+            unwrap_new_sa(Ok(interrupted)),
+            Err(Error::IncompleteDump)
+        ));
+        assert!(matches!(
+            unwrap_new_sa(Ok(message(NetlinkPayload::Overrun(vec![1])))),
+            Err(Error::IncompleteDump)
+        ));
+    }
+
+    #[test]
     fn try_nl_accepts_successful_ack_done_and_noop() {
         let mut ack = ErrorMessage::default();
         ack.code = 0;
@@ -152,7 +172,7 @@ mod tests {
         ));
         assert!(matches!(
             check_ack(Ok(message(NetlinkPayload::Overrun(vec![1])))),
-            Err(Error::UnexpectedMessage(_))
+            Err(Error::IncompleteDump)
         ));
     }
 }
