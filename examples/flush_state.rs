@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{state_flush_parse_args, StateFlushCliArgs};
@@ -28,7 +28,7 @@ async fn main() -> Result<(), ()> {
     Ok(())
 }
 
-async fn flush_state(handle: Handle, ca: &StateFlushCliArgs) -> Result<(), Error> {
+async fn flush_state(handle: Handle, ca: &StateFlushCliArgs) -> Result<(), XfrmError> {
     let mut req = handle.state().flush();
 
     if let Some(proto) = ca.protocol {

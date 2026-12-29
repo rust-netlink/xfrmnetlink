@@ -2,8 +2,8 @@
 
 use futures::stream::StreamExt;
 
-use crate::{try_nl, try_xfrmnl, Error, Handle};
-use netlink_packet_core::{EncodeError, EncodeErrorKind, NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
+use crate::{try_nl, try_xfrmnl, Handle, XfrmError};
+use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmGetSpdInfoMessage, XfrmInfoFlags, XfrmMessage, XfrmNewSpdInfoMessage, XfrmSpdHThresh,
     XfrmSpdInfoAttribute,
@@ -26,7 +26,7 @@ impl PolicyGetSpdInfoRequest {
     }
 
     /// Execute the request
-    pub async fn execute(self) -> Result<XfrmNewSpdInfoMessage, Error> {
+    pub async fn execute(self) -> Result<XfrmNewSpdInfoMessage, XfrmError> {
         let PolicyGetSpdInfoRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::GetSpdInfo(message));
@@ -38,7 +38,7 @@ impl PolicyGetSpdInfoRequest {
         if let Some(msg) = response.next().await {
             return Ok(try_xfrmnl!(msg, XfrmMessage::NewSpdInfo));
         }
-        Err(Error::RequestFailed)
+        Err(XfrmError::request_failed())
     }
 
     /// Return a mutable reference to the request message.
@@ -71,12 +71,11 @@ impl PolicySetSpdInfoRequest {
     /// (`XFRMA_SPD_IPV4_HTHRESH`).
     ///
     /// Returns an error if either value exceeds 32.
-    pub fn hthresh4(mut self, lbits: u8, rbits: u8) -> Result<Self, Error> {
+    pub fn hthresh4(mut self, lbits: u8, rbits: u8) -> Result<Self, XfrmError> {
         if lbits > 32 || rbits > 32 {
-            return Err(Error::Encode(EncodeError::new(
-                EncodeErrorKind::InvalidValue,
+            return Err(XfrmError::invalid_input(
                 "IPv4 SPD hash threshold bits must be at most 32",
-            )));
+            ));
         }
         self.message
             .attributes
@@ -93,12 +92,11 @@ impl PolicySetSpdInfoRequest {
     /// (`XFRMA_SPD_IPV6_HTHRESH`).
     ///
     /// Returns an error if either value exceeds 128.
-    pub fn hthresh6(mut self, lbits: u8, rbits: u8) -> Result<Self, Error> {
+    pub fn hthresh6(mut self, lbits: u8, rbits: u8) -> Result<Self, XfrmError> {
         if lbits > 128 || rbits > 128 {
-            return Err(Error::Encode(EncodeError::new(
-                EncodeErrorKind::InvalidValue,
+            return Err(XfrmError::invalid_input(
                 "IPv6 SPD hash threshold bits must be at most 128",
-            )));
+            ));
         }
         self.message
             .attributes
@@ -112,7 +110,7 @@ impl PolicySetSpdInfoRequest {
     }
 
     /// Execute the request
-    pub async fn execute(self) -> Result<(), Error> {
+    pub async fn execute(self) -> Result<(), XfrmError> {
         let PolicySetSpdInfoRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::NewSpdInfo(message));
@@ -132,7 +130,7 @@ impl PolicySetSpdInfoRequest {
     /// errors are delivered to the connection's unsolicited message stream
     /// instead of being returned from this method. Use [`Self::execute`] when
     /// the caller needs to observe kernel errors.
-    pub fn execute_noack(self) -> Result<(), Error> {
+    pub fn execute_noack(self) -> Result<(), XfrmError> {
         let PolicySetSpdInfoRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::NewSpdInfo(message));

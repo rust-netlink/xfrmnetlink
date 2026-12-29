@@ -4,7 +4,7 @@ use futures::stream::StreamExt;
 use std::net::IpAddr;
 
 use crate::{
-    replace_attribute, try_nl, validate_address_pair, validate_state_protocol, Error, Handle,
+    replace_attribute, try_nl, validate_address_pair, validate_state_protocol, Handle, XfrmError,
 };
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
@@ -28,7 +28,7 @@ impl StateDeleteRequest {
         dst_addr: IpAddr,
         protocol: XfrmStateProtocol,
         spi: u32,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, XfrmError> {
         validate_address_pair(src_addr, dst_addr)?;
         let protocol = validate_state_protocol(protocol)?;
         let mut message = XfrmStateDelGetMessage::new(XfrmUserSaId::new(dst_addr, spi, protocol));
@@ -54,7 +54,7 @@ impl StateDeleteRequest {
     }
 
     /// Execute the request.
-    pub async fn execute(self) -> Result<(), Error> {
+    pub async fn execute(self) -> Result<(), XfrmError> {
         let StateDeleteRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::DelSa(message));
@@ -74,7 +74,7 @@ impl StateDeleteRequest {
     /// errors are delivered to the connection's unsolicited message stream
     /// instead of being returned from this method. Use [`Self::execute`] when
     /// the caller needs to observe kernel errors.
-    pub fn execute_noack(self) -> Result<(), Error> {
+    pub fn execute_noack(self) -> Result<(), XfrmError> {
         let StateDeleteRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::DelSa(message));

@@ -2,13 +2,13 @@
 
 use futures::stream::TryStreamExt;
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{policy_del_get_parse_args, PolicyDelGetCliArgs};
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), XfrmError> {
     let args: Vec<String> = env::args().collect();
 
     if args.len() <= 3 {
@@ -41,7 +41,7 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 
-async fn get_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), Error> {
+async fn get_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), XfrmError> {
     let mut req = if let Some(index) = ca.index {
         handle.policy().lookup_index(index).direction(ca.direction)
     } else {
@@ -105,7 +105,7 @@ async fn get_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), Erro
     Ok(())
 }
 
-async fn del_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), Error> {
+async fn del_policy(handle: Handle, ca: &PolicyDelGetCliArgs) -> Result<(), XfrmError> {
     let mut req = if let Some(index) = ca.index {
         handle.policy().delete_index(index).direction(ca.direction)
     } else {

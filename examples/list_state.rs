@@ -2,13 +2,13 @@
 
 use futures::stream::TryStreamExt;
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{state_dump_parse_args, StateDumpCliArgs};
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), XfrmError> {
     let args: Vec<String> = env::args().collect();
 
     let cli_args = match state_dump_parse_args(&args) {
@@ -32,7 +32,7 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 
-async fn dump_states(handle: Handle, ca: &StateDumpCliArgs) -> Result<(), Error> {
+async fn dump_states(handle: Handle, ca: &StateDumpCliArgs) -> Result<(), XfrmError> {
     let mut req = handle.state().dump();
 
     if !ca.src_addr.addr().is_unspecified() || !ca.dst_addr.addr().is_unspecified() {

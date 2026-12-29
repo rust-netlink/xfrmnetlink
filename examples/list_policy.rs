@@ -2,10 +2,10 @@
 
 use futures::stream::TryStreamExt;
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), XfrmError> {
     let args: Vec<String> = env::args().collect();
 
     if args.len() > 1 {
@@ -22,7 +22,7 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 
-async fn dump_policies(handle: Handle) -> Result<(), Error> {
+async fn dump_policies(handle: Handle) -> Result<(), XfrmError> {
     let mut req = handle.policy().dump().execute();
 
     while let Some(msg) = req.try_next().await? {

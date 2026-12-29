@@ -4,7 +4,7 @@ use std::{future::Future, sync::Arc};
 
 use futures::{Stream, StreamExt};
 
-use crate::{dump_stream::normalize_response_stream, Error, PolicyHandle, StateHandle};
+use crate::{dump_stream::normalize_response_stream, PolicyHandle, StateHandle, XfrmError};
 use netlink_packet_core::NetlinkMessage;
 use netlink_packet_xfrm::XfrmMessage;
 use netlink_proto::{sys::SocketAddr, ConnectionHandle, NetlinkProtoError};
@@ -24,28 +24,30 @@ impl Handle {
     /// Send a request and return a stream of response messages.
     ///
     /// Kernel error replies are yielded as `NetlinkPayload::Error` items;
-    /// the request builders translate them with [`Error::NetlinkError`].
-    /// Reply headers are checked for `NLM_F_DUMP_INTR` and overrun replies
-    /// become [`Error::IncompleteDump`]. Successful `NLMSG_DONE` terminators
+    /// the request builders translate them into [`XfrmError`] with
+    /// [`ErrorKind::NetlinkError`](crate::ErrorKind::NetlinkError). Reply
+    /// headers are checked for `NLM_F_DUMP_INTR` and overrun replies become
+    /// [`ErrorKind::IncompleteDump`](crate::ErrorKind::IncompleteDump).
+    /// Successful `NLMSG_DONE` terminators
     /// are consumed so the stream ends when the request completes
     /// (acknowledgment, end of dump, or a connection error).
     pub fn request(
         &self,
         message: NetlinkMessage<XfrmMessage>,
     ) -> Result<
-        impl Stream<Item = Result<NetlinkMessage<XfrmMessage>, Error>>
+        impl Stream<Item = Result<NetlinkMessage<XfrmMessage>, XfrmError>>
             + Send
             // `use<>` captures no generic parameters or lifetimes, so the
             // returned stream does not borrow `self`.
             + use<>,
-        Error,
+        XfrmError,
     > {
         let stream = self
             .0
             .request(message, SocketAddr::new(0, 0))
-            .map_err(Error::NetlinkProtoError)?;
+            .map_err(XfrmError::from)?;
         Ok(normalize_response_stream(
-            stream.map(|result| result.map_err(Error::NetlinkProtoError)),
+            stream.map(|result| result.map_err(XfrmError::from)),
         ))
     }
 
@@ -78,10 +80,10 @@ impl Handle {
     /// forwarded to the connection's unsolicited message stream instead
     /// of being returned here. Use a request builder or [`Handle::request`]
     /// when the caller needs to observe kernel errors.
-    pub fn notify(&self, msg: NetlinkMessage<XfrmMessage>) -> Result<(), Error> {
+    pub fn notify(&self, msg: NetlinkMessage<XfrmMessage>) -> Result<(), XfrmError> {
         self.0
             .notify(msg, SocketAddr::new(0, 0))
-            .map_err(Error::NetlinkProtoError)?;
+            .map_err(XfrmError::from)?;
         Ok(())
     }
 

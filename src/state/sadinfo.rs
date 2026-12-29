@@ -2,7 +2,7 @@
 
 use futures::stream::StreamExt;
 
-use crate::{try_xfrmnl, Error, Handle};
+use crate::{try_xfrmnl, Handle, XfrmError};
 use netlink_packet_core::{NetlinkMessage, NLM_F_ACK, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmGetSadInfoMessage, XfrmInfoFlags, XfrmMessage, XfrmNewSadInfoMessage,
@@ -25,7 +25,7 @@ impl StateGetSadInfoRequest {
     }
 
     /// Execute the request
-    pub async fn execute(self) -> Result<XfrmNewSadInfoMessage, Error> {
+    pub async fn execute(self) -> Result<XfrmNewSadInfoMessage, XfrmError> {
         let StateGetSadInfoRequest { handle, message } = self;
 
         let mut req = NetlinkMessage::from(XfrmMessage::GetSadInfo(message));
@@ -37,7 +37,7 @@ impl StateGetSadInfoRequest {
         if let Some(msg) = response.next().await {
             return Ok(try_xfrmnl!(msg, XfrmMessage::NewSadInfo));
         }
-        Err(Error::RequestFailed)
+        Err(XfrmError::request_failed())
     }
 
     /// Return a mutable reference to the request message.

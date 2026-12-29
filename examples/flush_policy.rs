@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{policy_flush_parse_args, PolicyFlushCliArgs};
@@ -28,7 +28,7 @@ async fn main() -> Result<(), ()> {
     Ok(())
 }
 
-async fn flush_policies(handle: Handle, ca: &PolicyFlushCliArgs) -> Result<(), Error> {
+async fn flush_policies(handle: Handle, ca: &PolicyFlushCliArgs) -> Result<(), XfrmError> {
     let mut req = handle.policy().flush();
 
     if let Some(pt) = ca.ptype {

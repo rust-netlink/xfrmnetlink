@@ -2,13 +2,13 @@
 
 use futures::stream::TryStreamExt;
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{state_del_get_parse_args, StateDelGetCliArgs};
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), XfrmError> {
     let args: Vec<String> = env::args().collect();
 
     if args.len() <= 3 {
@@ -41,7 +41,7 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 
-async fn get_state(handle: Handle, ca: &StateDelGetCliArgs) -> Result<(), Error> {
+async fn get_state(handle: Handle, ca: &StateDelGetCliArgs) -> Result<(), XfrmError> {
     let mut req = handle.state().lookup(
         ca.src_addr.addr(),
         ca.dst_addr.addr(),
@@ -67,7 +67,7 @@ async fn get_state(handle: Handle, ca: &StateDelGetCliArgs) -> Result<(), Error>
     Ok(())
 }
 
-async fn del_state(handle: Handle, ca: &StateDelGetCliArgs) -> Result<(), Error> {
+async fn del_state(handle: Handle, ca: &StateDelGetCliArgs) -> Result<(), XfrmError> {
     let mut req = handle.state().delete(
         ca.src_addr.addr(),
         ca.dst_addr.addr(),

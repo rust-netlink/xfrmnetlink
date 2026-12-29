@@ -8,7 +8,8 @@ use futures::{
 use std::net::IpAddr;
 
 use crate::{
-    replace_attribute, try_xfrmnl, validate_address_pair, validate_state_protocol, Error, Handle,
+    replace_attribute, try_xfrmnl, validate_address_pair, validate_state_protocol, Handle,
+    XfrmError,
 };
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
@@ -33,7 +34,7 @@ impl StateLookupRequest {
         dst_addr: IpAddr,
         protocol: XfrmStateProtocol,
         spi: u32,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, XfrmError> {
         validate_address_pair(src_addr, dst_addr)?;
         let protocol = validate_state_protocol(protocol)?;
         let mut message = XfrmStateDelGetMessage::new(XfrmUserSaId::new(dst_addr, spi, protocol));
@@ -59,7 +60,7 @@ impl StateLookupRequest {
     }
 
     /// Execute the lookup request.
-    pub fn execute(self) -> impl Stream<Item = Result<XfrmStateModifyMessage, Error>> + Send {
+    pub fn execute(self) -> impl Stream<Item = Result<XfrmStateModifyMessage, XfrmError>> + Send {
         let StateLookupRequest { handle, message } = self;
 
         let req = request(message);
@@ -69,7 +70,9 @@ impl StateLookupRequest {
             Ok(response) => {
                 Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg, XfrmMessage::NewSa))))
             }
-            Err(e) => Either::Right(future::err::<XfrmStateModifyMessage, Error>(e).into_stream()),
+            Err(e) => {
+                Either::Right(future::err::<XfrmStateModifyMessage, XfrmError>(e).into_stream())
+            }
         }
     }
 

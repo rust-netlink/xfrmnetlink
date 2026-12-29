@@ -21,7 +21,7 @@ use xfrmnetlink::{
     },
     packet_xfrm::{XfrmMessage, XfrmPolicyModifyMessage, XfrmStateModifyMessage},
     sys::{AsyncSocket, Socket, SocketAddr},
-    Error,
+    ErrorKind, XfrmError,
 };
 
 type NetlinkMsg = NetlinkMessage<XfrmMessage>;
@@ -122,13 +122,13 @@ fn done_message() -> NetlinkMsg {
     message
 }
 
-async fn state_dump(replies: Vec<NetlinkMsg>) -> Vec<Result<XfrmStateModifyMessage, Error>> {
+async fn state_dump(replies: Vec<NetlinkMsg>) -> Vec<Result<XfrmStateModifyMessage, XfrmError>> {
     let (connection, handle, _messages) = xfrmnetlink::from_socket(FakeSocket::new(replies));
     tokio::spawn(connection);
     handle.state().dump().execute().collect().await
 }
 
-async fn policy_dump(replies: Vec<NetlinkMsg>) -> Vec<Result<XfrmPolicyModifyMessage, Error>> {
+async fn policy_dump(replies: Vec<NetlinkMsg>) -> Vec<Result<XfrmPolicyModifyMessage, XfrmError>> {
     let (connection, handle, _messages) = xfrmnetlink::from_socket(FakeSocket::new(replies));
     tokio::spawn(connection);
     handle.policy().dump().execute().collect().await
@@ -151,7 +151,10 @@ async fn state_dump_reports_interrupted_done_after_data_reply() {
 
     assert_eq!(replies.len(), 2);
     assert!(replies[0].is_ok());
-    assert!(matches!(replies[1], Err(Error::IncompleteDump)));
+    assert_eq!(
+        replies[1].as_ref().unwrap_err().kind(),
+        ErrorKind::IncompleteDump
+    );
 }
 
 #[tokio::test]
@@ -162,7 +165,10 @@ async fn state_dump_reports_interrupted_data_reply() {
     let replies = state_dump(vec![data, done_message()]).await;
 
     assert_eq!(replies.len(), 1);
-    assert!(matches!(replies[0], Err(Error::IncompleteDump)));
+    assert_eq!(
+        replies[0].as_ref().unwrap_err().kind(),
+        ErrorKind::IncompleteDump
+    );
 }
 
 #[tokio::test]
@@ -175,7 +181,10 @@ async fn state_dump_reports_overrun() {
     let replies = state_dump(vec![overrun]).await;
 
     assert_eq!(replies.len(), 1);
-    assert!(matches!(replies[0], Err(Error::IncompleteDump)));
+    assert_eq!(
+        replies[0].as_ref().unwrap_err().kind(),
+        ErrorKind::IncompleteDump
+    );
 }
 
 #[tokio::test]
@@ -195,7 +204,10 @@ async fn policy_dump_reports_interrupted_done_after_data_reply() {
 
     assert_eq!(replies.len(), 2);
     assert!(replies[0].is_ok());
-    assert!(matches!(replies[1], Err(Error::IncompleteDump)));
+    assert_eq!(
+        replies[1].as_ref().unwrap_err().kind(),
+        ErrorKind::IncompleteDump
+    );
 }
 
 #[tokio::test]
@@ -206,7 +218,10 @@ async fn policy_dump_reports_interrupted_data_reply() {
     let replies = policy_dump(vec![data, done_message()]).await;
 
     assert_eq!(replies.len(), 1);
-    assert!(matches!(replies[0], Err(Error::IncompleteDump)));
+    assert_eq!(
+        replies[0].as_ref().unwrap_err().kind(),
+        ErrorKind::IncompleteDump
+    );
 }
 
 #[tokio::test]
@@ -219,5 +234,8 @@ async fn policy_dump_reports_overrun() {
     let replies = policy_dump(vec![overrun]).await;
 
     assert_eq!(replies.len(), 1);
-    assert!(matches!(replies[0], Err(Error::IncompleteDump)));
+    assert_eq!(
+        replies[0].as_ref().unwrap_err().kind(),
+        ErrorKind::IncompleteDump
+    );
 }

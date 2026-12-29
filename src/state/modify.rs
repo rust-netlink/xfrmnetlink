@@ -4,11 +4,10 @@ use futures::stream::StreamExt;
 use std::net::IpAddr;
 
 use crate::{
-    replace_attribute, security_context, selector, try_nl, validate_selector, Error, Handle,
+    replace_attribute, security_context, selector, try_nl, validate_selector, Handle, XfrmError,
 };
 use netlink_packet_core::{
-    EncodeError, EncodeErrorKind, NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL,
-    NLM_F_REPLACE, NLM_F_REQUEST,
+    NetlinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NLM_F_REQUEST,
 };
 use netlink_packet_xfrm::{
     XfrmAddress, XfrmAddressFamily, XfrmAlg, XfrmAlgAead, XfrmAlgAuth, XfrmAttribute,
@@ -42,8 +41,8 @@ impl StateModifyRequest {
         update: bool,
         src_addr: IpAddr,
         dst_addr: IpAddr,
-    ) -> Result<Self, Error> {
-        let user_sa_info = XfrmUserSaInfo::new(src_addr, dst_addr).map_err(Error::Encode)?;
+    ) -> Result<Self, XfrmError> {
+        let user_sa_info = XfrmUserSaInfo::new(src_addr, dst_addr).map_err(XfrmError::from)?;
         let message = XfrmStateModifyMessage::new(user_sa_info);
 
         Ok(StateModifyRequest {
@@ -69,8 +68,8 @@ impl StateModifyRequest {
     ///
     /// Replaces any authentication or truncated authentication algorithm
     /// previously set on the request.
-    pub fn authentication(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
-        let alg_auth = XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
+    pub fn authentication(mut self, alg_name: &str, key: &[u8]) -> Result<Self, XfrmError> {
+        let alg_auth = XfrmAlg::new(alg_name, key).map_err(XfrmError::from)?;
 
         replace_attribute(
             &mut self.message.attributes,
@@ -96,8 +95,8 @@ impl StateModifyRequest {
         alg_name: &str,
         key: &[u8],
         trunc_len: u32,
-    ) -> Result<Self, Error> {
-        let alg_auth = XfrmAlgAuth::new(alg_name, key, trunc_len).map_err(Error::Encode)?;
+    ) -> Result<Self, XfrmError> {
+        let alg_auth = XfrmAlgAuth::new(alg_name, key, trunc_len).map_err(XfrmError::from)?;
 
         replace_attribute(
             &mut self.message.attributes,
@@ -113,8 +112,8 @@ impl StateModifyRequest {
     }
 
     /// Set the compression algorithm (`XFRMA_ALG_COMP`).
-    pub fn compression(mut self, alg_name: &str) -> Result<Self, Error> {
-        let alg_comp = XfrmAlg::new(alg_name, &[]).map_err(Error::Encode)?;
+    pub fn compression(mut self, alg_name: &str) -> Result<Self, XfrmError> {
+        let alg_comp = XfrmAlg::new(alg_name, &[]).map_err(XfrmError::from)?;
 
         replace_attribute(
             &mut self.message.attributes,
@@ -128,8 +127,8 @@ impl StateModifyRequest {
     ///
     /// Replaces any encryption or AEAD algorithm previously set on the
     /// request.
-    pub fn encryption(mut self, alg_name: &str, key: &[u8]) -> Result<Self, Error> {
-        let alg_enc = XfrmAlg::new(alg_name, key).map_err(Error::Encode)?;
+    pub fn encryption(mut self, alg_name: &str, key: &[u8]) -> Result<Self, XfrmError> {
+        let alg_enc = XfrmAlg::new(alg_name, key).map_err(XfrmError::from)?;
 
         replace_attribute(
             &mut self.message.attributes,
@@ -153,8 +152,8 @@ impl StateModifyRequest {
         alg_name: &str,
         key: &[u8],
         icv_len: u32,
-    ) -> Result<Self, Error> {
-        let alg_enc = XfrmAlgAead::new(alg_name, key, icv_len).map_err(Error::Encode)?;
+    ) -> Result<Self, XfrmError> {
+        let alg_enc = XfrmAlgAead::new(alg_name, key, icv_len).map_err(XfrmError::from)?;
 
         replace_attribute(
             &mut self.message.attributes,
@@ -222,7 +221,7 @@ impl StateModifyRequest {
     /// Set the SELinux security context (`XFRMA_SEC_CTX`).
     ///
     /// Returns an error if the context is longer than 255 bytes.
-    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
+    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, XfrmError> {
         let secctx = security_context(secctx)?;
         replace_attribute(
             &mut self.message.attributes,
@@ -305,8 +304,8 @@ impl StateModifyRequest {
     /// The kernel accepts `XFRMA_REPLAY_ESN_VAL` for AH and ESP states only.
     /// It also reports the window size of such a state in this attribute,
     /// while `user_sa_info.replay_window` is zero.
-    pub fn replay_window(mut self, size: u32) -> Result<Self, Error> {
-        XfrmReplayEsn::new(size).map_err(Error::Encode)?;
+    pub fn replay_window(mut self, size: u32) -> Result<Self, XfrmError> {
+        XfrmReplayEsn::new(size).map_err(XfrmError::from)?;
         self.replay.configured = true;
         self.replay.size = size;
         self.apply_replay()?;
@@ -332,7 +331,7 @@ impl StateModifyRequest {
         self
     }
 
-    fn apply_replay(&mut self) -> Result<(), Error> {
+    fn apply_replay(&mut self) -> Result<(), XfrmError> {
         if !self.replay.configured {
             return Ok(());
         }
@@ -389,7 +388,7 @@ impl StateModifyRequest {
     /// state unless [`XfrmStateFlags::AfUnspec`] is set.
     ///
     /// Returns an error if the address family or a prefix length is invalid.
-    pub fn selector(mut self, selector: XfrmSelector) -> Result<Self, Error> {
+    pub fn selector(mut self, selector: XfrmSelector) -> Result<Self, XfrmError> {
         if selector.family != XfrmAddressFamily::Unspec {
             validate_selector(selector)?;
         }
@@ -407,7 +406,7 @@ impl StateModifyRequest {
         src_prefix_len: u8,
         dst_addr: IpAddr,
         dst_prefix_len: u8,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, XfrmError> {
         selector(src_addr, src_prefix_len, dst_addr, dst_prefix_len)?;
         self.message.user_sa_info.selector = self
             .message
@@ -514,7 +513,7 @@ impl StateModifyRequest {
     }
 
     /// Execute the request.
-    pub async fn execute(self) -> Result<(), Error> {
+    pub async fn execute(self) -> Result<(), XfrmError> {
         let StateModifyRequest {
             handle,
             message,
@@ -539,7 +538,7 @@ impl StateModifyRequest {
     /// errors are delivered to the connection's unsolicited message stream
     /// instead of being returned from this method. Use [`Self::execute`] when
     /// the caller needs to observe kernel errors.
-    pub fn execute_noack(self) -> Result<(), Error> {
+    pub fn execute_noack(self) -> Result<(), XfrmError> {
         let StateModifyRequest {
             handle,
             message,
@@ -632,17 +631,16 @@ fn convert_replay_to_esn(message: &mut XfrmStateModifyMessage) {
         .push(XfrmAttribute::ReplayEsnValue(replay_esn));
 }
 
-fn validate_state_message(message: &XfrmStateModifyMessage) -> Result<(), Error> {
+fn validate_state_message(message: &XfrmStateModifyMessage) -> Result<(), XfrmError> {
     if message.user_sa_info.flags.contains(XfrmStateFlags::Esn)
         && !message
             .attributes
             .iter()
             .any(|attr| matches!(attr, XfrmAttribute::ReplayEsnValue(_)))
     {
-        return Err(Error::Encode(EncodeError::new(
-            EncodeErrorKind::InvalidValue,
+        return Err(XfrmError::invalid_input(
             "XFRM state flag ESN requires a replay window",
-        )));
+        ));
     }
     Ok(())
 }
@@ -652,7 +650,7 @@ fn set_replay_window(
     size: u32,
     inbound_seq: u64,
     outbound_seq: u64,
-) -> Result<(), Error> {
+) -> Result<(), XfrmError> {
     message.attributes.retain(|attr| {
         !matches!(
             attr,
@@ -666,7 +664,7 @@ fn set_replay_window(
         || message.user_sa_info.flags.contains(XfrmStateFlags::Esn)
     {
         let replay_esn = XfrmReplayEsn::new(size)
-            .map_err(Error::Encode)?
+            .map_err(XfrmError::from)?
             .with_outbound_sequence(outbound_seq)
             .with_inbound_sequence(inbound_seq);
         message.user_sa_info.replay_window = 0;

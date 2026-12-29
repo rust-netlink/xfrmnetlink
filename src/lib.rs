@@ -36,13 +36,13 @@ pub use crate::state::*;
 
 pub(crate) fn security_context(
     secctx: &[u8],
-) -> Result<netlink_packet_xfrm::XfrmSecurityCtx, Error> {
+) -> Result<netlink_packet_xfrm::XfrmSecurityCtx, XfrmError> {
     netlink_packet_xfrm::XfrmSecurityCtx::new(
         netlink_packet_xfrm::XfrmSecurityCtxAlg::Selinux,
         netlink_packet_xfrm::XfrmSecurityCtxDoi::Lsm,
         secctx,
     )
-    .map_err(Error::Encode)
+    .map_err(XfrmError::from)
 }
 
 pub(crate) fn selector(
@@ -50,31 +50,29 @@ pub(crate) fn selector(
     src_prefix_len: u8,
     dst_addr: std::net::IpAddr,
     dst_prefix_len: u8,
-) -> Result<netlink_packet_xfrm::XfrmSelector, Error> {
+) -> Result<netlink_packet_xfrm::XfrmSelector, XfrmError> {
     netlink_packet_xfrm::XfrmSelector::new(src_addr, src_prefix_len, dst_addr, dst_prefix_len)
-        .map_err(Error::Encode)
+        .map_err(XfrmError::from)
 }
 
 /// Check what `XfrmSelector::new()` ensures, as callers can also create and
 /// modify selectors without it.
 pub(crate) fn validate_selector(
     selector: netlink_packet_xfrm::XfrmSelector,
-) -> Result<netlink_packet_xfrm::XfrmSelector, Error> {
+) -> Result<netlink_packet_xfrm::XfrmSelector, XfrmError> {
     let max_prefix_len = match selector.family {
         netlink_packet_xfrm::XfrmAddressFamily::Inet => 32,
         netlink_packet_xfrm::XfrmAddressFamily::Inet6 => 128,
         _ => {
-            return Err(Error::Encode(netlink_packet_core::EncodeError::new(
-                netlink_packet_core::EncodeErrorKind::InvalidValue,
+            return Err(XfrmError::invalid_input(
                 "XFRM selectors require an IPv4 or IPv6 address family",
-            )))
+            ))
         }
     };
     if selector.prefixlen_s > max_prefix_len || selector.prefixlen_d > max_prefix_len {
-        return Err(Error::Encode(netlink_packet_core::EncodeError::new(
-            netlink_packet_core::EncodeErrorKind::InvalidValue,
+        return Err(XfrmError::invalid_input(
             "XFRM selector prefix length exceeds the address length",
-        )));
+        ));
     }
     Ok(selector)
 }
@@ -82,20 +80,19 @@ pub(crate) fn validate_selector(
 pub(crate) fn validate_address_pair(
     src_addr: std::net::IpAddr,
     dst_addr: std::net::IpAddr,
-) -> Result<(), Error> {
+) -> Result<(), XfrmError> {
     netlink_packet_xfrm::XfrmUserSaInfo::new(src_addr, dst_addr)
         .map(|_| ())
-        .map_err(Error::Encode)
+        .map_err(XfrmError::from)
 }
 
 pub(crate) fn validate_state_protocol(
     protocol: netlink_packet_xfrm::XfrmStateProtocol,
-) -> Result<netlink_packet_xfrm::XfrmStateProtocol, Error> {
+) -> Result<netlink_packet_xfrm::XfrmStateProtocol, XfrmError> {
     if matches!(protocol, netlink_packet_xfrm::XfrmStateProtocol::Unspec) {
-        return Err(Error::Encode(netlink_packet_core::EncodeError::new(
-            netlink_packet_core::EncodeErrorKind::InvalidValue,
+        return Err(XfrmError::invalid_input(
             "XFRM state identifiers require a concrete protocol",
-        )));
+        ));
     }
     Ok(protocol)
 }
@@ -117,8 +114,9 @@ mod tests {
 
     use super::{
         security_context, selector, validate_address_pair, validate_selector,
-        validate_state_protocol, Error,
+        validate_state_protocol,
     };
+    use crate::ErrorKind;
 
     #[test]
     fn security_context_rejects_overlong_values() {
@@ -126,7 +124,7 @@ mod tests {
         assert_eq!(max.context().len(), 255);
 
         let err = security_context(&[b'a'; 256]).unwrap_err();
-        assert!(matches!(err, Error::Encode(_)));
+        assert_eq!(err.kind(), ErrorKind::EncodeError);
     }
 
     #[test]
@@ -134,8 +132,14 @@ mod tests {
         let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
         let v6: IpAddr = Ipv6Addr::LOCALHOST.into();
 
-        assert!(matches!(selector(v4, 24, v6, 64), Err(Error::Encode(_))));
-        assert!(matches!(selector(v4, 33, v4, 24), Err(Error::Encode(_))));
+        assert_eq!(
+            selector(v4, 24, v6, 64).unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            selector(v4, 33, v4, 24).unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
         assert!(selector(v4, 24, v4, 24).is_ok());
     }
 
@@ -151,11 +155,17 @@ mod tests {
 
             let mut invalid = valid;
             invalid.prefixlen_s = max + 1;
-            assert!(matches!(validate_selector(invalid), Err(Error::Encode(_))));
+            assert_eq!(
+                validate_selector(invalid).unwrap_err().kind(),
+                ErrorKind::InvalidInput
+            );
 
             let mut invalid = valid;
             invalid.prefixlen_d = max + 1;
-            assert!(matches!(validate_selector(invalid), Err(Error::Encode(_))));
+            assert_eq!(
+                validate_selector(invalid).unwrap_err().kind(),
+                ErrorKind::InvalidInput
+            );
         }
     }
 
@@ -170,10 +180,12 @@ mod tests {
 
     #[test]
     fn state_identifier_requires_concrete_protocol() {
-        assert!(matches!(
-            validate_state_protocol(XfrmStateProtocol::Unspec),
-            Err(Error::Encode(_))
-        ));
+        assert_eq!(
+            validate_state_protocol(XfrmStateProtocol::Unspec)
+                .unwrap_err()
+                .kind(),
+            ErrorKind::InvalidInput
+        );
         assert!(validate_state_protocol(XfrmStateProtocol::Esp).is_ok());
         assert!(validate_state_protocol(XfrmStateProtocol::Other(255)).is_ok());
     }

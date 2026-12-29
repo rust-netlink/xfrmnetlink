@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{policy_spd_parse_args, PolicySpdCliArgs};
@@ -28,7 +28,7 @@ async fn main() -> Result<(), ()> {
     Ok(())
 }
 
-async fn set_spd_thresholds(handle: Handle, ca: &PolicySpdCliArgs) -> Result<(), Error> {
+async fn set_spd_thresholds(handle: Handle, ca: &PolicySpdCliArgs) -> Result<(), XfrmError> {
     let mut req = handle.policy().set_spdinfo();
 
     if let Some((lbits, rbits)) = ca.hthresh4 {

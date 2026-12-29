@@ -6,7 +6,7 @@ use futures::{
     FutureExt,
 };
 
-use crate::{replace_attribute, security_context, try_xfrmnl, Error, Handle};
+use crate::{replace_attribute, security_context, try_xfrmnl, Handle, XfrmError};
 use netlink_packet_core::{NetlinkMessage, NLM_F_REQUEST};
 use netlink_packet_xfrm::{
     XfrmAttribute, XfrmIpProtocol, XfrmMark, XfrmMessage, XfrmPolicyDelGetMessage,
@@ -58,7 +58,7 @@ impl PolicyLookupRequest {
     /// Set the SELinux security context (`XFRMA_SEC_CTX`).
     ///
     /// Returns an error if the context is longer than 255 bytes.
-    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, Error> {
+    pub fn security_context(mut self, secctx: &[u8]) -> Result<Self, XfrmError> {
         let secctx = security_context(secctx)?;
         replace_attribute(
             &mut self.message.attributes,
@@ -156,7 +156,7 @@ impl PolicyLookupRequest {
     }
 
     /// Execute the lookup request.
-    pub fn execute(self) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, Error>> + Send {
+    pub fn execute(self) -> impl Stream<Item = Result<XfrmPolicyModifyMessage, XfrmError>> + Send {
         let PolicyLookupRequest { handle, message } = self;
 
         let req = request(message);
@@ -166,7 +166,9 @@ impl PolicyLookupRequest {
             Ok(response) => {
                 Either::Left(response.map(move |msg| Ok(try_xfrmnl!(msg, XfrmMessage::NewPolicy))))
             }
-            Err(e) => Either::Right(future::err::<XfrmPolicyModifyMessage, Error>(e).into_stream()),
+            Err(e) => {
+                Either::Right(future::err::<XfrmPolicyModifyMessage, XfrmError>(e).into_stream())
+            }
         }
     }
 

@@ -2,13 +2,13 @@
 
 use netlink_packet_xfrm::XfrmPolicyDefaultAction;
 use std::env;
-use xfrmnetlink::{new_connection, Error, Handle};
+use xfrmnetlink::{new_connection, Handle, XfrmError};
 
 mod cli_parse;
 use cli_parse::{policy_action_parse_args, PolicyActionCliArgs};
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
+async fn main() -> Result<(), XfrmError> {
     let args: Vec<String> = env::args().collect();
 
     if args.len() < 2 {
@@ -40,13 +40,16 @@ async fn main() -> Result<(), Error> {
     Ok(())
 }
 
-async fn get_default_policy_action(handle: Handle) -> Result<(), Error> {
+async fn get_default_policy_action(handle: Handle) -> Result<(), XfrmError> {
     let actions = handle.policy().get_default_action().execute().await?;
     println!("{:?}", actions);
     Ok(())
 }
 
-async fn set_default_policy_action(handle: Handle, ca: &PolicyActionCliArgs) -> Result<(), Error> {
+async fn set_default_policy_action(
+    handle: Handle,
+    ca: &PolicyActionCliArgs,
+) -> Result<(), XfrmError> {
     let in_act = ca.in_action.unwrap_or(XfrmPolicyDefaultAction::Unspec);
     let fwd_act = ca.fwd_action.unwrap_or(XfrmPolicyDefaultAction::Unspec);
     let out_act = ca.out_action.unwrap_or(XfrmPolicyDefaultAction::Unspec);
